@@ -122,10 +122,13 @@ Each step has a small demo in `steps/`.
 - **Model:** `deepseek/deepseek-v4.1-flash-1214`, which has open weights. Replaced Claude Sonnet 5.6
   on 2026-12-30: about 1-3 cents a run instead of about 31, with similar results in a small test.
   Set `MODEL` in `.env` to try another.
+- **All settings live in `.env`,** checked at startup with Zod. No defaults in the code, so there is
+  one place to look.
 - **Node runs TypeScript directly;** `tsc` is only used for type checking.
 - **Keenable for search and page reading.** Replaced Brave and our own HTML-to-text code on
   2026-12-30, because it also reads PDFs and JavaScript pages.
-- **Every model and tool call is logged** with its token count.
+- **Every model and tool call is logged** to stderr by a small logger of our own. What the user is
+  meant to read goes to stdout.
 
 ## Not now
 

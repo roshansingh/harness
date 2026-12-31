@@ -1,5 +1,7 @@
 // Stage 3: the agent. The model decides what to do, our code does it, and we repeat.
+import { config } from "./config.ts";
 import { chat, type Message, type ToolCall } from "./llm.ts";
+import { createLogger } from "./logger.ts";
 import type { Plan } from "./plan.ts";
 import { runTool, TOOLS } from "./tools.ts";
 
@@ -8,13 +10,13 @@ export type Research = {
   sources: string[]; // pages we know were really read, recorded by our code
 };
 
-const MAX_TURNS = 12; // one turn is one model call, plus any tools it asks for
+const log = createLogger("agent");
 
 const INSTRUCTIONS = `You are a careful web researcher. Answer every question in the plan using
 the search and read_page tools.
 
 How to work:
-- You have at most ${MAX_TURNS} turns. Ask for several tools in one turn when they don't depend on
+- You have at most ${config.MAX_TURNS} turns. Ask for several tools in one turn when they don't depend on
   each other.
 - Prefer original sources, such as official sites, test labs, and published data, over blogs that
   repeat them. Check important facts in a second source.
@@ -33,11 +35,12 @@ export async function research(plan: Plan): Promise<Research> {
     { role: "user", content: describePlan(plan) },
   ];
 
-  for (let turn = 1; turn <= MAX_TURNS; turn++) {
-    console.log(`\n[turn ${turn}/${MAX_TURNS}]`);
+  // One turn is one model call, plus any tools it asks for.
+  for (let turn = 1; turn <= config.MAX_TURNS; turn++) {
+    log.info(`turn ${turn} of ${config.MAX_TURNS}`);
 
     // On the last turn, take the tools away so the model has to write up what it has.
-    const isLastTurn = turn === MAX_TURNS;
+    const isLastTurn = turn === config.MAX_TURNS;
     if (isLastTurn) {
       messages.push({ role: "user", content: "You're out of turns. Write up your findings now." });
     }
@@ -64,7 +67,8 @@ async function runToolCall(call: ToolCall, sources: Set<string>): Promise<Messag
   const result = await runTool(name, args);
   const failed = result.startsWith("Error:");
 
-  console.log(`  [tool] ${name} ${args} -> ${failed ? result : `${result.length} characters`}`);
+  if (failed) log.warn(`${name} failed`, { args, result });
+  else log.info(`${name} worked`, { args, characters: result.length });
   if (name === "read_page" && !failed) sources.add(JSON.parse(args).url);
 
   return { role: "tool", tool_call_id: call.id, content: result };

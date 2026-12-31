@@ -2,6 +2,10 @@
 //   1. a description, which is all the model ever sees
 //   2. a function, which is ordinary code that we run
 // Both tools use Keenable (https://docs.keenable.ai), which has its own index of the web.
+import { config } from "./config.ts";
+import { createLogger } from "./logger.ts";
+
+const log = createLogger("tools");
 
 export type Tool = {
   name: string;
@@ -9,12 +13,6 @@ export type Tool = {
   parameters: object; // a JSON Schema for the arguments
   run: (args: Record<string, unknown>) => Promise<string>; // the result is text for the model
 };
-
-const TIMEOUT_MS = 30_000;
-const MAX_RESULTS = 8;
-const MAX_SNIPPET_CHARS = 500; // enough to judge a page; the default can be several thousand
-const MAX_PAGE_CHARS = 20_000; // roughly 5,000 tokens
-const MAX_PAGE_AGE_HOURS = 7 * 24; // ask for a fresh copy if the saved one is older than a week
 
 // --- search ---
 
@@ -25,7 +23,7 @@ type SearchResponse = {
 const search: Tool = {
   name: "search",
   description:
-    `Search the web. Returns up to ${MAX_RESULTS} results, each with a title, URL, and excerpt. ` +
+    `Search the web. Returns up to ${config.SEARCH_MAX_RESULTS} results, each with a title, URL, and excerpt. ` +
     "Excerpts are incomplete, so use read_page on a result before relying on it.",
   parameters: {
     type: "object",
@@ -39,8 +37,8 @@ const search: Tool = {
   async run(args) {
     const { results } = await callKeenable<SearchResponse>("search", {
       query: requireString(args, "query"),
-      max_results: MAX_RESULTS,
-      snippet_max_length: MAX_SNIPPET_CHARS,
+      max_results: config.SEARCH_MAX_RESULTS,
+      snippet_max_length: config.SEARCH_SNIPPET_CHARS,
     });
     if (results.length === 0) return "No results. Try a different search.";
 
@@ -84,7 +82,7 @@ const readPage: Tool = {
     // Keenable opens the page, not this computer, so it can't reach our private network.
     const { results } = await callKeenable<FetchResponse>("fetch", {
       urls: [requireString(args, "url")],
-      retrieval: { max_age_hours: MAX_PAGE_AGE_HOURS },
+      retrieval: { max_age_hours: config.PAGE_MAX_AGE_HOURS },
     });
 
     const page = results[0];
@@ -99,20 +97,17 @@ const readPage: Tool = {
       page?.published_at && `Published: ${page.published_at.slice(0, 10)}`,
     ].filter(Boolean);
     // Say when a page was cut, so the model doesn't think it has read everything.
-    const footer = text.length > MAX_PAGE_CHARS ? [`[Cut off after ${MAX_PAGE_CHARS} characters]`] : [];
-    return [...header, text.slice(0, MAX_PAGE_CHARS), ...footer].join("\n\n");
+    const footer = text.length > config.PAGE_MAX_CHARS ? [`[Cut off after ${config.PAGE_MAX_CHARS} characters]`] : [];
+    return [...header, text.slice(0, config.PAGE_MAX_CHARS), ...footer].join("\n\n");
   },
 };
 
 // --- Keenable ---
 
-const MAX_ATTEMPTS = 3;
-const MAX_WAIT_SECONDS = 10;
-
 // Works without a key, up to an hourly limit. KEENABLE_API_KEY removes that limit.
 async function callKeenable<T>(endpoint: "search" | "fetch", body: object): Promise<T> {
-  const apiKey = process.env.KEENABLE_API_KEY;
-  const url = `https://api.keenable.ai/v1/${endpoint}${apiKey ? "" : "/public"}`;
+  const apiKey = config.KEENABLE_API_KEY;
+  const url = `${config.KEENABLE_URL}/${endpoint}${apiKey ? "" : "/public"}`;
   const auth: Record<string, string> = apiKey
     ? { "X-API-Key": apiKey }
     : { "X-Keenable-Title": "research-agent" }; // calls without a key must name the app
@@ -122,13 +117,14 @@ async function callKeenable<T>(endpoint: "search" | "fetch", body: object): Prom
       method: "POST",
       headers: { ...auth, "Content-Type": "application/json" },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.timeout(config.TOOL_TIMEOUT_MS),
     });
     if (response.ok) return (await response.json()) as T;
 
     // 429 means we're going too fast. Wait if it's short, but don't sit out an hourly limit.
     const wait = Number(response.headers.get("retry-after")) || attempt;
-    if (response.status === 429 && attempt < MAX_ATTEMPTS && wait <= MAX_WAIT_SECONDS) {
+    if (response.status === 429 && attempt < config.TOOL_MAX_ATTEMPTS && wait <= config.TOOL_MAX_WAIT_SECONDS) {
+      log.warn("Keenable asked us to slow down", { wait_seconds: wait });
       await new Promise((resolve) => setTimeout(resolve, wait * 1000));
       continue;
     }

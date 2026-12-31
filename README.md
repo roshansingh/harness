@@ -4,7 +4,7 @@ A small LLM harness built from scratch in TypeScript, to learn how agents work. 
 question. It asks a few clarifying questions, agrees a plan with you, researches the web, and
 writes a report with sources.
 
-It uses no agent framework and no SDK, and has no runtime dependencies. Every message sent to the
+It uses no agent framework and no SDK. Its only runtime dependency is Zod, which checks the settings. Every message sent to the
 model is visible in the code.
 
 ## Quick start
@@ -13,18 +13,9 @@ You need Node 24 or later (built and tested on Node 26) and an [OpenRouter](http
 key for the model. Searching and reading pages uses [Keenable](https://docs.keenable.ai), which works
 without a key up to an hourly limit. A free key removes that limit.
 
-Create a `.env` file:
-
-```
-OPENROUTER_API_KEY=your-key
-KEENABLE_API_KEY=your-key   # optional
-MODEL=qwen/qwen4-35b-a3b    # optional, to try another model
-```
-
-Then:
-
 ```
 npm install
+cp .env.sample .env     # then add your OPENROUTER_API_KEY
 npm start
 ```
 
@@ -62,7 +53,9 @@ decides what to do next.
 | `src/llm.ts` | The only file that talks to the model |
 | `src/tools.ts` | The `search` and `read_page` tools |
 | `src/checked.ts` | Checks a reply, and lets the model fix it once |
-| `src/terminal.ts` | Reads what you type |
+| `src/terminal.ts` | Shows you things, and reads what you type |
+| `src/config.ts` | Loads the settings from `.env` and checks them |
+| `src/logger.ts` | Logs what the program is doing |
 
 ## Learn it step by step
 
@@ -126,24 +119,36 @@ them like `[3]`. Our code rejects numbers that don't exist and turns the rest in
 ## Reading the log
 
 ```
-[turn 4/12]
-  [llm] sent 21 message(s) | 72886 tokens in (55848 cached), 683 out | $0.0550 | finish: tool_calls
-  [tool] read_page {"url": "..."} -> Error: The page returned 403
+23:01:12 INFO  [agent] turn 4 of 12
+23:01:15 INFO  [llm] model replied messages=21 tokens_in=72886 cached=55848 tokens_out=683 cost=$0.0550 finish=tool_calls
+23:01:16 WARN  [agent] read_page failed args="{\"url\": \"...\"}" result="Error: The page does not exist"
 ```
 
 `finish` says why the model stopped: `stop` means it finished, `tool_calls` means it wants tools
 run, and `length` means its reply was cut off. A `[check]` line means a reply broke a rule.
 
+Logs say what the program is doing. They go to stderr, while the questions, plan, and report go to
+stdout, so you can save them separately: `npm run step6 2> log.txt`. Set `LOG_LEVEL=warn` to see
+only problems, or `silent` for none.
+
 ## Settings
 
-| Setting | Where | Now |
-|---|---|---|
-| Model | `MODEL` in `.env`, or the default in `src/llm.ts` | `deepseek/deepseek-v4.1-flash-1214` |
-| Longest reply | `max_tokens` in `src/llm.ts` | 16,000 tokens |
-| Research turns | `MAX_TURNS` in `src/agent.ts` | 12 |
-| Text kept per page | `MAX_PAGE_CHARS` in `src/tools.ts` | 20,000 characters |
+All settings are in `.env`, and [.env.sample](.env.sample) explains each one. `src/config.ts` checks
+them at startup and lists anything missing or wrong. There are no defaults in the code, so a new
+setting has to be added to `.env`, `.env.sample`, and `src/config.ts`.
 
-Lower `MAX_TURNS` or `MAX_PAGE_CHARS` for cheaper but shallower research.
+These matter most:
+
+| Setting | What it does |
+|---|---|
+| `MODEL` | Which OpenRouter model to use |
+| `MAX_TURNS` | How long the agent can research |
+| `PAGE_MAX_CHARS` | How much of each page the model sees |
+| `LOG_LEVEL` | How much to log |
+
+Lower `MAX_TURNS` or `PAGE_MAX_CHARS` for cheaper but shallower research. To change a setting for one
+run, put it in front of the command: `MAX_TURNS=5 npm start`.
+
 Run `npm run check` to check the types after a change.
 
 ## Limits

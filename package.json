@@ -3,17 +3,20 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "node --env-file=.env src/main.ts",
-    "step1": "node --env-file=.env steps/1-model-call.ts",
-    "step2": "node --env-file=.env steps/2-clarify.ts",
-    "step3": "node --env-file=.env steps/3-plan.ts",
-    "step4": "node --env-file=.env steps/4-tools.ts",
-    "step5": "node --env-file=.env steps/5-agent.ts",
-    "step6": "node --env-file=.env steps/6-report.ts",
+    "start": "node src/main.ts",
+    "step1": "node steps/1-model-call.ts",
+    "step2": "node steps/2-clarify.ts",
+    "step3": "node steps/3-plan.ts",
+    "step4": "node steps/4-tools.ts",
+    "step5": "node steps/5-agent.ts",
+    "step6": "node steps/6-report.ts",
     "check": "tsc"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
     "typescript": "^7.1.2"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
   }
 }
