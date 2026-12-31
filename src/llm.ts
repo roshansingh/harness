@@ -2,7 +2,8 @@
 import type { Tool } from "./tools.ts";
 
 const API_URL = "https://openrouter.ai/api/v1/chat/completions";
-const MODEL = "anthropic/claude-sonnet-5.6";
+// Any OpenRouter model that supports tools and JSON replies. Set MODEL in .env to try another.
+const MODEL = process.env.MODEL || "deepseek/deepseek-v4.1-flash-1214";
 const MAX_ATTEMPTS = 3;
 
 // A conversation is just an array of these.
@@ -74,6 +75,7 @@ export async function chat(messages: Message[], options: ChatOptions = {}): Prom
       })),
       tool_choice: mustAnswer ? "none" : "auto",
       // A tool loop resends the same history every turn. Caching makes the repeated part cheap.
+      // Claude needs this line to turn it on. DeepSeek and most others do it by themselves.
       cache_control: { type: "ephemeral" },
     }),
   });

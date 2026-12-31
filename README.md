@@ -9,14 +9,16 @@ model is visible in the code.
 
 ## Quick start
 
-You need Node 24 or later (built and tested on Node 26), an [OpenRouter](https://openrouter.ai) key
-for the model, and a [Brave Search API](https://brave.com/search/api/) key.
+You need Node 24 or later (built and tested on Node 26) and an [OpenRouter](https://openrouter.ai)
+key for the model. Searching and reading pages uses [Keenable](https://docs.keenable.ai), which works
+without a key up to an hourly limit. A free key removes that limit.
 
 Create a `.env` file:
 
 ```
 OPENROUTER_API_KEY=your-key
-BRAVE_API_KEY=your-key
+KEENABLE_API_KEY=your-key   # optional
+MODEL=qwen/qwen4-35b-a3b    # optional, to try another model
 ```
 
 Then:
@@ -26,8 +28,8 @@ npm install
 npm start
 ```
 
-Reports are saved in `reports/`. In our two test runs, the research took 6 or 7 model calls and
-cost $0.23 and $0.45. Bigger plans can cost more.
+Reports are saved in `reports/`. In three test runs with the default model, the research and report
+took one to one and a half minutes and cost 1 to 3 cents. Bigger plans can cost more.
 
 ## How it works
 
@@ -60,7 +62,6 @@ decides what to do next.
 | `src/llm.ts` | The only file that talks to the model |
 | `src/tools.ts` | The `search` and `read_page` tools |
 | `src/checked.ts` | Checks a reply, and lets the model fix it once |
-| `src/html.ts` | Turns HTML into plain text |
 | `src/terminal.ts` | Reads what you type |
 
 ## Learn it step by step
@@ -137,7 +138,7 @@ run, and `length` means its reply was cut off. A `[check]` line means a reply br
 
 | Setting | Where | Now |
 |---|---|---|
-| Model | `MODEL` in `src/llm.ts` | `anthropic/claude-sonnet-5.6` |
+| Model | `MODEL` in `.env`, or the default in `src/llm.ts` | `deepseek/deepseek-v4.1-flash-1214` |
 | Longest reply | `max_tokens` in `src/llm.ts` | 16,000 tokens |
 | Research turns | `MAX_TURNS` in `src/agent.ts` | 12 |
 | Text kept per page | `MAX_PAGE_CHARS` in `src/tools.ts` | 20,000 characters |
@@ -149,18 +150,17 @@ Run `npm run check` to check the types after a change.
 
 - **Claims aren't checked.** A link proves the agent opened the page, not that the page supports the
   claim. The writer can also add its own reasoning. Check anything important yourself.
-- **Some pages can't be read:** PDFs, pages that need JavaScript or a login, and sites that block
-  automated visitors.
-- **Not safe to put on a server as it is.** `read_page` opens any web address the model gives it,
-  including ones on your own network.
+- **Some pages can't be read,** such as ones that need a login or payment. Long pages are cut off.
+- **Searches aren't private.** Keenable logs searches, page addresses, and results, with no fixed
+  deletion date. Don't research anything confidential.
+- **It's a learning project, not a product.** Keenable's terms are also unclear about commercial use,
+  so get their permission before building a product on it.
 - **Web pages can try to mislead the model.** The prompt tells it to ignore instructions in pages,
   but that's a request, not a guarantee.
 
 ## Ideas for later
 
-1. Check each cited claim against the page's text.
-2. Research the plan's questions in parallel, with one agent each.
-3. Shorten old pages in the history to cut costs.
-4. Read PDFs and JavaScript pages.
+[docs/research](docs/research/README.md) describes what a production version would look like, where
+the hard parts are, and what to build first.
 
 The original design and its decisions are in [docs/design.md](docs/design.md).

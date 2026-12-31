@@ -1,7 +1,7 @@
 // What the agent can do in the outside world. A tool has two halves:
 //   1. a description, which is all the model ever sees
 //   2. a function, which is ordinary code that we run
-import { htmlToText } from "./html.ts";
+// Both tools use Keenable (https://docs.keenable.ai), which has its own index of the web.
 
 export type Tool = {
   name: string;
@@ -10,53 +10,46 @@ export type Tool = {
   run: (args: Record<string, unknown>) => Promise<string>; // the result is text for the model
 };
 
-const TIMEOUT_MS = 15_000;
+const TIMEOUT_MS = 30_000;
+const MAX_RESULTS = 8;
+const MAX_SNIPPET_CHARS = 500; // enough to judge a page; the default can be several thousand
 const MAX_PAGE_CHARS = 20_000; // roughly 5,000 tokens
+const MAX_PAGE_AGE_HOURS = 7 * 24; // ask for a fresh copy if the saved one is older than a week
 
 // --- search ---
 
-type BraveResponse = {
-  web?: { results?: { title: string; url: string; description?: string; page_age?: string }[] };
+type SearchResponse = {
+  results: { title: string; url: string; snippet?: string; published_at?: string }[];
 };
 
 const search: Tool = {
   name: "search",
   description:
-    "Search the web. Returns up to 8 results, each with a title, URL, and short snippet. " +
-    "Snippets are often incomplete, so use read_page on a result before relying on it.",
+    `Search the web. Returns up to ${MAX_RESULTS} results, each with a title, URL, and excerpt. ` +
+    "Excerpts are incomplete, so use read_page on a result before relying on it.",
   parameters: {
     type: "object",
     properties: {
-      query: { type: "string", description: "A few specific keywords, as for a search engine" },
+      query: { type: "string", description: "What to search for, as specific as possible" },
     },
     required: ["query"],
     additionalProperties: false,
   },
 
   async run(args) {
-    const query = requireString(args, "query");
-    const apiKey = process.env.BRAVE_API_KEY;
-    if (!apiKey) throw new Error("BRAVE_API_KEY is missing from .env");
-
-    const url = new URL("https://api.search.brave.com/res/v1/web/search");
-    url.searchParams.set("q", query);
-    url.searchParams.set("count", "8");
-
-    const response = await fetch(url, {
-      headers: { "X-Subscription-Token": apiKey, Accept: "application/json" },
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+    const { results } = await callKeenable<SearchResponse>("search", {
+      query: requireString(args, "query"),
+      max_results: MAX_RESULTS,
+      snippet_max_length: MAX_SNIPPET_CHARS,
     });
-    if (!response.ok) throw new Error(`Brave search returned ${response.status}`);
+    if (results.length === 0) return "No results. Try a different search.";
 
-    const data = (await response.json()) as BraveResponse;
-    const results = data.web?.results ?? [];
-    if (results.length === 0) return "No results. Try different or fewer keywords.";
-
-    // Brave sends back a lot of JSON. We keep only what helps the model choose a page.
+    // We keep only what helps the model choose a page.
     return results
       .map((r, i) => {
-        const date = r.page_age ? ` (${r.page_age.slice(0, 10)})` : "";
-        return `${i + 1}. ${htmlToText(r.title)}${date}\n${r.url}\n${htmlToText(r.description ?? "")}`;
+        const date = r.published_at ? ` (${r.published_at.slice(0, 10)})` : "";
+        const snippet = (r.snippet ?? "").replace(/\s+/g, " ");
+        return `${i + 1}. ${r.title}${date}\n${r.url}\n${snippet}`;
       })
       .join("\n\n");
   },
@@ -64,11 +57,20 @@ const search: Tool = {
 
 // --- read_page ---
 
+type FetchResponse = {
+  results: {
+    title?: string;
+    content?: string;
+    published_at?: string;
+    error?: { message: string };
+  }[];
+};
+
 const readPage: Tool = {
   name: "read_page",
   description:
-    "Read the text of one web page. Long pages are cut off. " +
-    "Can't read PDFs, or pages that need a login or JavaScript.",
+    "Read the text of one web page or PDF. Long pages are cut off. " +
+    "Can't read pages that need a login or payment.",
   parameters: {
     type: "object",
     properties: {
@@ -79,31 +81,62 @@ const readPage: Tool = {
   },
 
   async run(args) {
-    const url = new URL(requireString(args, "url"));
-    if (url.protocol !== "http:" && url.protocol !== "https:") {
-      throw new Error("Only http and https URLs can be read");
-    }
-
-    const response = await fetch(url, {
-      headers: { "User-Agent": "Mozilla/5.0 (compatible; research-agent/1.0)" },
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+    // Keenable opens the page, not this computer, so it can't reach our private network.
+    const { results } = await callKeenable<FetchResponse>("fetch", {
+      urls: [requireString(args, "url")],
+      retrieval: { max_age_hours: MAX_PAGE_AGE_HOURS },
     });
-    if (!response.ok) throw new Error(`The page returned ${response.status}`);
 
-    const type = response.headers.get("content-type") ?? "";
-    if (!type.includes("text/html") && !type.includes("text/plain")) {
-      throw new Error(`Can't read this type of file: ${type || "unknown"}`);
-    }
+    const page = results[0];
+    if (page?.error) throw new Error(page.error.message);
 
-    const body = await response.text();
-    const text = type.includes("text/html") ? htmlToText(body) : body.trim();
-    if (!text) throw new Error("The page has no readable text. It may need JavaScript.");
+    // Pages come back as markdown. Image links use up space and tell the model nothing.
+    const text = (page?.content ?? "").replace(/!\[[^\]]*\]\([^)]*\)/g, "").replace(/\[\s*\]\([^)]*\)/g, "").trim();
+    if (!text) throw new Error("The page has no readable text");
 
-    if (text.length <= MAX_PAGE_CHARS) return text;
-    // Say that it was cut, so the model doesn't think it has read everything.
-    return `${text.slice(0, MAX_PAGE_CHARS)}\n\n[Cut off: showing ${MAX_PAGE_CHARS} of ${text.length} characters]`;
+    const header = [
+      page?.title && `Title: ${page.title}`,
+      page?.published_at && `Published: ${page.published_at.slice(0, 10)}`,
+    ].filter(Boolean);
+    // Say when a page was cut, so the model doesn't think it has read everything.
+    const footer = text.length > MAX_PAGE_CHARS ? [`[Cut off after ${MAX_PAGE_CHARS} characters]`] : [];
+    return [...header, text.slice(0, MAX_PAGE_CHARS), ...footer].join("\n\n");
   },
 };
+
+// --- Keenable ---
+
+const MAX_ATTEMPTS = 3;
+const MAX_WAIT_SECONDS = 10;
+
+// Works without a key, up to an hourly limit. KEENABLE_API_KEY removes that limit.
+async function callKeenable<T>(endpoint: "search" | "fetch", body: object): Promise<T> {
+  const apiKey = process.env.KEENABLE_API_KEY;
+  const url = `https://api.keenable.ai/v1/${endpoint}${apiKey ? "" : "/public"}`;
+  const auth: Record<string, string> = apiKey
+    ? { "X-API-Key": apiKey }
+    : { "X-Keenable-Title": "research-agent" }; // calls without a key must name the app
+
+  for (let attempt = 1; ; attempt++) {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { ...auth, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    if (response.ok) return (await response.json()) as T;
+
+    // 429 means we're going too fast. Wait if it's short, but don't sit out an hourly limit.
+    const wait = Number(response.headers.get("retry-after")) || attempt;
+    if (response.status === 429 && attempt < MAX_ATTEMPTS && wait <= MAX_WAIT_SECONDS) {
+      await new Promise((resolve) => setTimeout(resolve, wait * 1000));
+      continue;
+    }
+
+    const problem = (await response.json().catch(() => ({}))) as { message?: string };
+    throw new Error(`Keenable returned ${response.status}: ${problem.message ?? "no details"}`);
+  }
+}
 
 // --- running tools ---
 
