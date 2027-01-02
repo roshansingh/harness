@@ -3,6 +3,7 @@ import { config } from "./config.ts";
 import { chat, type Message, type ToolCall } from "./llm.ts";
 import { createLogger } from "./logger.ts";
 import type { Plan } from "./plan.ts";
+import { recordToolCall } from "./record.ts";
 import { runTool, TOOLS } from "./tools.ts";
 
 export type Research = {
@@ -64,7 +65,7 @@ export async function research(plan: Plan): Promise<Research> {
 
 async function runToolCall(call: ToolCall, sources: Set<string>): Promise<Message> {
   const { name, arguments: args } = call.function;
-  const result = await runTool(name, args);
+  const result = await recordToolCall(name, args, () => runTool(name, args));
   const failed = result.startsWith("Error:");
 
   if (failed) log.warn(`${name} failed`, { args, result });
