@@ -15,6 +15,9 @@ test("a page shows its number, title and date, then numbered sentences", () =>
 test("a page that was cut says so", () =>
   assert.match(show({ content: "One is here. Two is here." }, 15), /\[s1\] One is here\.\n\n\[Cut off: this is the first 1 of 2 sentences\]$/));
 
+test("a page that's one huge line says so too", () =>
+  assert.match(show({ content: "word ".repeat(2000) }, 5000), /\[Cut off: this is the first \d+ of \d+ sentences\]$/));
+
 test("pictures, empty links and big gaps are left out", () =>
   assert.equal(show({ content: "![logo](https://a.test/x.png)\n\nOne.\n\n\n\n\n[](https://a.test)Two." }, 100), "Page 1\n\n[s1] One.\n\n[s2] Two."));
 

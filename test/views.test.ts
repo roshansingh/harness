@@ -75,3 +75,9 @@ test("pointing at a citation in the report shows the words behind it", () => {
   const html = runPage(run({ quotes, report: "It lasts [[4]](<https://a.test>), not [[9]](<https://b.test>)." }));
   assert.match(html, /It lasts <a href="https:\/\/a\.test" title="They said &#34;3 years&#34;"[^>]*>\[4\]<\/a>, not \[9\]\./);
 });
+
+test("quotes keep their own numbers, even if one before them wasn't saved", () => {
+  const q = (number: number) => ({ number, page: 1, from: 1, to: 1, text: "t", claim: "c", url: "https://a.test", title: "A", publishedAt: null });
+  const html = runPage(run({ quotes: [q(1), q(3)] }));
+  assert.match(html, /<li value="3"/);
+});

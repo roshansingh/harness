@@ -7,12 +7,27 @@ export type Sentence = { start: number; end: number }; // where it is in the tex
 const ABBREVIATION =
   /(?:^|[\s("'])(?:Dr|Mr|Mrs|Ms|Prof|St|vs|etc|e\.g|i\.e|Fig|No|Inc|Ltd|Co|U\.S|U\.K|[A-Z])\.\s*$/;
 
+// "?" and "!" straight before more text are usually inside a web address, like "view?id=12".
+const NO_SPACE_AFTER = /[.!?]["'”’)\]*_]*$/;
+
+// Text from a PDF can go on for pages without a full stop. Longer sentences are split, so they can be quoted.
+export const MAX_SENTENCE_CHARS = 500;
+
 const segmenter = new Intl.Segmenter("en", { granularity: "sentence" });
 
 export function splitSentences(text: string): Sentence[] {
   const sentences: Sentence[] = [];
 
   const add = (from: number, to: number) => {
+    while (text.slice(from, to).trimEnd().length > MAX_SENTENCE_CHARS) {
+      const cut = from + placeToCut(text.slice(from, from + MAX_SENTENCE_CHARS + 1));
+      addPiece(from, cut);
+      from = cut;
+    }
+    addPiece(from, to);
+  };
+
+  const addPiece = (from: number, to: number) => {
     const raw = text.slice(from, to);
     if (!/[\p{L}\p{N}]/u.test(raw)) return; // no words, such as the line under a table's heading
     const start = from + (raw.length - raw.trimStart().length);
@@ -25,13 +40,22 @@ export function splitSentences(text: string): Sentence[] {
     let to = 0;
     for (const { segment } of segmenter.segment(line[0])) {
       to += segment.length;
-      if (ABBREVIATION.test(line[0].slice(from, to))) continue; // join it to the next piece
+      const piece = line[0].slice(from, to);
+      if (ABBREVIATION.test(piece) || NO_SPACE_AFTER.test(piece)) continue; // join it to the next piece
       add(line.index + from, line.index + to);
       from = to;
     }
     add(line.index + from, line.index + to);
   }
   return sentences;
+}
+
+// `text` is one character longer than a piece can be. Cuts at the last space, or at the end if there is none.
+function placeToCut(text: string): number {
+  const space = text.search(/\s\S*$/);
+  if (space > 0 && text.slice(0, space).trim()) return space;
+  const splitsEmoji = /[\uD800-\uDBFF]$/.test(text.slice(0, -1));
+  return text.length - (splitsEmoji ? 2 : 1);
 }
 
 // Puts [s1], [s2]... in front of the sentences, and leaves the rest as it was.

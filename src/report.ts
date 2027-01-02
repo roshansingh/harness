@@ -35,16 +35,26 @@ Try again with more turns (MAX_TURNS), or a more specific question.\n`;
 
 export function describeResearch(plan: Plan, { findings, quotes }: Research): string {
   const listed = quotes.map(({ number, title, publishedAt, claim, text }) => {
-    const page = [title ?? "Untitled page", publishedAt && `published ${publishedAt}`].filter(Boolean).join(", ");
-    return `[${number}] From: ${page}\nClaim: ${claim}\nQuote: ${text}`;
+    const page = [forWriter(title ?? "Untitled page"), publishedAt && `published ${publishedAt}`].filter(Boolean).join(", ");
+    return `[${number}] From: ${page}\nClaim: ${forWriter(claim)}\nQuote: ${forWriter(text)}`;
   });
   return [
     `Goal: ${plan.goal}`,
     `Questions:\n${plan.questions.join("\n")}`,
     `Quotes:\n\n${listed.join("\n\n") || "none"}`,
-    `Findings:\n${findings}`,
+    `Findings:\n${shortenAddresses(findings)}`,
   ].join("\n\n");
 }
+
+// A page's own footnotes, like [3], look just like our citations, and a copied address would fail the
+// check below. So the writer sees neither. The saved quote, which the reader sees, stays exact.
+function forWriter(text: string): string {
+  const withoutLinks = text.replace(/\[((?:[^[\]]|\[[^[\]]*\])*)\]\((?:[^()\s]|\([^()\s]*\))*(?:\s+"[^"]*")?\)/g, "$1");
+  return shortenAddresses(withoutLinks.replace(/\s*\\?\[\s*\d+(?:\s*[,–-]\s*\d+)*\s*\\?\]/g, ""));
+}
+
+// "https://www.lab.test/a?b=1" becomes "lab.test".
+const shortenAddresses = (text: string) => text.replace(/https?:\/\/(?:www\.)?([^\s/?#()<>[\]]*)[^\s()<>[\]]*/gi, "$1");
 
 // The model can only cite by number, so a made-up quote is easy to catch.
 export function checkCitations(draft: string, quotes: QuoteWithPage[]): string {
@@ -66,13 +76,15 @@ export function addQuotes(draft: string, quotes: QuoteWithPage[]): string {
 
   const list = citedNumbers(draft).map((n) => {
     const { title, url, text } = byNumber.get(n)!;
-    const name = (title ?? url).replace(/[[\]\\]/g, "\\$&");
-    // "<" is only replaced where it could start an HTML tag.
-    const words = text.replace(/<(?=[a-z/!?])/gi, "&lt;").replace(/^/gm, "> ").replace(/^> $/gm, ">");
+    const name = withoutHtml(title ?? url).replace(/[[\]\\]/g, "\\$&");
+    const words = withoutHtml(text).replace(/^/gm, "> ").replace(/^> $/gm, ">");
     return `**[${n}]** [${name}](${link(url)})\n\n${words}`;
   });
   return `${body}\n\n## Quotes\n\n${list.join("\n\n")}\n`;
 }
+
+// "<" is only replaced where it could start an HTML tag.
+const withoutHtml = (text: string) => text.replace(/<(?=[a-z/!?])/gi, "&lt;");
 
 // The brackets let an address contain ")" without ending the link early.
 const link = (url: string) => `<${url.replaceAll(" ", "%20").replaceAll("<", "%3C").replaceAll(">", "%3E")}>`;

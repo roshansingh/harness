@@ -2,6 +2,7 @@
 // rather than halfway through a paid run. Nothing else in the harness reads process.env.
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
+import { MAX_SENTENCE_CHARS } from "./sentences.ts";
 
 // Values in .env are always text. This turns "12" into 12 and checks it's a whole number.
 const wholeNumber = (min: number, max = Number.MAX_SAFE_INTEGER) => {
@@ -30,7 +31,7 @@ const ConfigSchema = z
     CLARIFY_MAX_QUESTIONS: wholeNumber(1),
     PLAN_MIN_QUESTIONS: wholeNumber(1),
     PLAN_MAX_QUESTIONS: wholeNumber(1),
-    MAX_TURNS: wholeNumber(3), // the last two are for saving quotes and writing up
+    MAX_TURNS: wholeNumber(4), // searching, reading, saving quotes and writing up take one each
     REPORTS_DIR: z.string(),
 
     // Search and page reading. The upper limits are Keenable's.
@@ -38,9 +39,9 @@ const ConfigSchema = z
     KEENABLE_URL: z.url(),
     SEARCH_MAX_RESULTS: wholeNumber(1, 50),
     SEARCH_SNIPPET_CHARS: wholeNumber(180, 10_000),
-    PAGE_MAX_CHARS: wholeNumber(1, 50_000),
+    PAGE_MAX_CHARS: wholeNumber(1000, 50_000),
     PAGE_MAX_AGE_HOURS: wholeNumber(0),
-    QUOTE_MAX_CHARS: wholeNumber(100),
+    QUOTE_MAX_CHARS: wholeNumber(MAX_SENTENCE_CHARS), // so any single sentence can be quoted
     TOOL_TIMEOUT_MS: wholeNumber(1),
     TOOL_MAX_ATTEMPTS: wholeNumber(1),
     TOOL_MAX_WAIT_SECONDS: wholeNumber(0),

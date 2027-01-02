@@ -56,3 +56,30 @@ test("the writer sees each quote's words, claim, page and date, but no addresses
   for (const part of ["[1]", "Words 1.", "Claim 1.", "Page 1", "2026-01-02", "f [1]"]) assert.ok(text.includes(part), part);
   assert.doesNotMatch(text, /https:/);
 });
+
+// --- What's in a quote mustn't be mistaken for our own citations ---
+
+const shown = (text: string) => describeResearch({ goal: "g", questions: ["q"] }, { findings: "f [1]", sources: [], quotes: [quote(1, { text })] }).match(/Quote: (.*)/)![1];
+
+test("a page's own footnotes aren't shown to the writer, so they can't become our citations", () => {
+  assert.equal(shown("It lasts 10 years.[3] It's light [4, 5]."), "It lasts 10 years. It's light.");
+  assert.equal(shown("It lasts.[[3]](https://a.test/#cite-3) It's \\[6\\] light."), "It lasts. It's light.");
+  assert.equal(shown("The [X1] won in 2024 [sic]."), "The [X1] won in 2024 [sic].");
+});
+
+test("the writer sees a link's words but not its address, so copying it can't fail the report", () => {
+  assert.equal(shown("Says [the lab](https://lab.test/a_(b).html \"Lab\")."), "Says the lab.");
+  assert.equal(shown("See https://www.lab.test/a?b=1 or <http://x.test>."), "See lab.test or <x.test>.");
+  assert.equal(shown("Range (4.5 km) fell [by 3%] (a lot)."), "Range (4.5 km) fell [by 3%] (a lot).");
+});
+
+test("addresses in the findings are shortened too, and their citations are kept", () => {
+  const text = describeResearch({ goal: "g", questions: ["q"] }, { findings: "Lasts [1] (https://a.test/x)", sources: [], quotes });
+  assert.match(text, /Lasts \[1\] \(a\.test\)/);
+});
+
+test("the report still lists the quote exactly as it was on the page", () =>
+  assert.match(addQuotes("x [1]", [quote(1, { text: "Ten years.[3] [Lab](https://lab.test)" })]), /> Ten years\.\[3\] \[Lab\]\(https:\/\/lab\.test\)\n/));
+
+test("HTML in a page's title is made harmless", () =>
+  assert.match(addQuotes("x [1]", [quote(1, { title: "<img src=x onerror=alert(1)>" })]), /\[&lt;img src=x/));

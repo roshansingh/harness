@@ -144,6 +144,9 @@ code turns tools off so the model has to write up what it has.
 The whole history is resent every turn, so it's the main cost. Prompt caching makes the repeated
 part much cheaper.
 
+The real one also makes sure there's time to open pages and save quotes: near the end, it offers only the
+tool for that. It refuses any tool it didn't offer.
+
 ### 6. Take away the chance to make things up
 
 The agent never types a quote. It says which sentences it wants, and our code copies them from the page.

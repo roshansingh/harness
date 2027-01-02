@@ -5,7 +5,7 @@ import { createLogger } from "./logger.ts";
 import { Notes, type QuoteWithPage } from "./notes.ts";
 import type { Plan } from "./plan.ts";
 import { recordToolCall } from "./record.ts";
-import { runTool, saveQuote, TOOLS } from "./tools.ts";
+import { readPage, runTool, saveQuote, type Tool, TOOLS } from "./tools.ts";
 
 export type Research = {
   findings: string; // the model's notes, with a quote number for each fact
@@ -33,6 +33,9 @@ When you're done, reply without calling a tool. Write your findings under each q
 bullet points, each followed by the number of the quote that proves it, like [4]. Leave out facts you
 have no quote for. Say where sources disagree and what you couldn't find out.`;
 
+const WRITE_AGAIN = `If you have what you need, write your findings again, in full, with the new quote numbers.
+Your earlier version won't be kept.`;
+
 export async function research(plan: Plan): Promise<Research> {
   const notes = new Notes(config.QUOTE_MAX_CHARS);
   const messages: Message[] = [
@@ -40,59 +43,89 @@ export async function research(plan: Plan): Promise<Research> {
     { role: "user", content: describePlan(plan) },
   ];
 
-  let saving = false; // true for the one turn that's only for saving quotes
-  let hasSaved = false;
+  let saving = false; // true for a turn that's only for saving quotes
+  let remindedUpTo = 0; // pages up to this number have had their reminder
+  let early: string | undefined; // findings the model wrote before we asked it for quotes
 
   // One turn is one model call, plus any tools it asks for.
   for (let turn = 1; turn <= config.MAX_TURNS; turn++) {
     log.info(`turn ${turn} of ${config.MAX_TURNS}`);
 
+    // On the last turn, take the tools away so the model has to write up what it has. With no pages read,
+    // that's one turn sooner: there's nothing to quote, and no time left to quote a new page.
+    const turnsLeft = config.MAX_TURNS - turn;
+    const isLastTurn = turnsLeft === 0 || (turnsLeft === 1 && notes.pages.length === 0);
+
     // Prompts get forgotten, so our code makes sure there's a turn for saving quotes. It comes just before
     // the last turn, or sooner if the model wants to finish and has pages it hasn't quoted.
-    saving ||= turn === config.MAX_TURNS - 1 && notes.pages.length > 0;
+    saving ||= turnsLeft === 1 && !isLastTurn;
     if (saving) messages.push({ role: "user", content: askForQuotes(notes) });
 
-    // On the last turn, take the tools away so the model has to write up what it has.
-    const isLastTurn = turn === config.MAX_TURNS;
+    // Pages have to be opened before they can be quoted, so a model that has only searched gets a push.
+    const mustRead = turnsLeft === 2 && notes.pages.length === 0;
+    if (mustRead) {
+      messages.push({ role: "user", content: "This is your last chance to open pages. Use read_page on the best results now." });
+    }
     if (isLastTurn) {
       messages.push({ role: "user", content: "You're out of turns. Write up your findings now." });
     }
 
     // 1. The model decides what to do next.
-    const reply = await chat(messages, { tools: saving ? [saveQuote] : TOOLS, mustAnswer: isLastTurn });
+    const tools = saving ? [saveQuote] : mustRead ? [readPage] : TOOLS;
+    const reply = await chat(messages, { tools, mustAnswer: isLastTurn });
     messages.push(reply);
-    hasSaved ||= saving;
-    saving = false;
 
-    // 2. No tool calls means it's finished.
+    // 2. No tool calls means it's finished, unless it still has pages to quote.
     if (!reply.tool_calls) {
-      if (!hasSaved && !isLastTurn && notes.unquoted.length > 0) {
-        saving = true;
+      const finish = (findings: string) => ({ findings, sources: notes.sources, quotes: notes.citable });
+      if (isLastTurn) return finish(reply.content);
+
+      if (saving) {
+        // It had nothing to save, so this reply is only a remark. The findings are what it wrote before.
+        if (early !== undefined) return finish(early);
+        saving = false;
         continue;
       }
-      return { findings: reply.content, sources: notes.sources, quotes: notes.citable };
+      if (!notes.unquoted.some((page) => page > remindedUpTo)) return finish(reply.content);
+
+      early = reply.content;
+      saving = true;
+      continue;
     }
 
     // 3. Otherwise, run the tools it asked for, all at the same time.
-    const results = await Promise.all(reply.tool_calls.map((call) => runToolCall(call, notes)));
+    const results = await Promise.all(reply.tool_calls.map((call) => runToolCall(call, tools, notes)));
 
     // 4. Add the results to the conversation, and go round again.
     messages.push(...results);
+
+    if (saving) {
+      if (results.some((result) => !isError(result.content))) remindedUpTo = notes.pages.length;
+      if (early !== undefined && turnsLeft > 1) messages.push({ role: "user", content: WRITE_AGAIN });
+      saving = false;
+    }
+    early = undefined;
   }
 
   throw new Error("The model kept asking for tools after its last turn");
 }
 
-async function runToolCall(call: ToolCall, notes: Notes): Promise<Message> {
+async function runToolCall(call: ToolCall, offered: Tool[], notes: Notes): Promise<Message> {
   const { name, arguments: args } = call.function;
-  const result = await recordToolCall(name, args, () => runTool(name, args, notes));
-  const failed = result.startsWith("Error:");
+  const result = await recordToolCall(name, args, async () => {
+    // Models sometimes ask for a tool they saw in an earlier turn.
+    if (offered.some((tool) => tool.name === name)) return runTool(name, args, notes);
+    return `Error: ${name} isn't available in this turn. You can use: ${offered.map((tool) => tool.name).join(", ")}`;
+  });
+  const failed = isError(result);
 
   if (failed) log.warn(`${name} failed`, { args, result });
   else log.info(`${name} worked`, { args, characters: result.length });
 
   return { role: "tool", tool_call_id: call.id, content: result };
 }
+
+const isError = (result: string) => result.startsWith("Error:");
 
 function askForQuotes({ pages, unquoted }: Notes): string {
   const missing = unquoted.length > 0 ? ` These have no quotes yet: ${unquoted.join(", ")}.` : "";

@@ -145,7 +145,7 @@ function mainArgument(args: string): string {
 }
 
 // The claim is the model's. The words are the page's.
-const quoteItem = ({ claim, text, url, title }: Run["quotes"][number]) => html`<li class="quote">
+const quoteItem = ({ number, claim, text, url, title }: Run["quotes"][number]) => html`<li value="${number}" class="quote">
   ${claim}<blockquote>${text}</blockquote>
   ${/^https?:\/\//.test(url) ? html`<a href="${url}" rel="noreferrer">${title || url}</a>` : title || url}</li>`;
 

@@ -62,7 +62,7 @@ const search: Tool = {
 type FetchedPage = { title?: string; content?: string; published_at?: string };
 type FetchResponse = { results: (FetchedPage & { error?: { message: string } })[] };
 
-const readPage: Tool = {
+export const readPage: Tool = {
   name: "read_page",
   description:
     "Read the text of one web page or PDF. Long pages are cut off. Each sentence has a number in front, " +

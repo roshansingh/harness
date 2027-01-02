@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { cutPage, numberSentences, splitSentences } from "../src/sentences.ts";
+import { cutPage, MAX_SENTENCE_CHARS, numberSentences, splitSentences } from "../src/sentences.ts";
 
 const split = (text: string) => splitSentences(text).map((s) => text.slice(s.start, s.end));
 
@@ -42,6 +42,41 @@ test("cutting a page doesn't change the numbers of the sentences that are left",
   const text = "Dr. A said no. Costs 4.5 km.\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\nEnd of it. U.S. law. Last one here.";
   const all = splitSentences(text);
   for (let max = 20; max <= text.length; max++) {
+    const left = splitSentences(cutPage(text, max).text);
+    assert.deepEqual(left, all.slice(0, left.length));
+  }
+});
+
+// --- Messy pages ---
+
+test("a ? or ! inside a web address doesn't end a sentence", () => {
+  const text = "See [the report](https://a.test/view?id=12&x=1) for more. Or https://b.test/?q=a!b now. Really? Yes!";
+  assert.deepEqual(split(text), ["See [the report](https://a.test/view?id=12&x=1) for more.", "Or https://b.test/?q=a!b now.", "Really?", "Yes!"]);
+});
+
+test("languages that don't put a space between sentences are still split", () =>
+  assert.deepEqual(split("电池很好。它很轻。"), ["电池很好。", "它很轻。"]));
+
+test("a very long sentence becomes several pieces, each short enough to quote", () => {
+  for (const text of ["word ".repeat(400), "x".repeat(2000), "😀a".repeat(700), `${"y".repeat(450)} ${"z".repeat(700)} end`]) {
+    const pieces = split(text);
+    assert.ok(pieces.length > 1);
+    assert.ok(pieces.every((p) => p.length <= MAX_SENTENCE_CHARS && p.isWellFormed()));
+    assert.equal(pieces.join("").replace(/\s/g, ""), text.replace(/\s/g, "")); // nothing is lost
+  }
+  assert.ok(split("word ".repeat(400)).every((p) => /^word.*word$/.test(p))); // between words if possible
+});
+
+test("cutting a page with one huge line keeps most of it", () => {
+  const { text, total } = cutPage(`# Title\n${"word ".repeat(6000)}`, 20_000);
+  assert.ok(text.length > 19_000 && text.length <= 20_000);
+  assert.ok(splitSentences(text).length < total); // so the model is told it was cut
+});
+
+test("cutting inside a very long sentence doesn't change the numbers either", () => {
+  const text = `Start. ${"a".repeat(450)} ${"b".repeat(300)} ${"word ".repeat(300)}${"c".repeat(900)} end. Last.`;
+  const all = splitSentences(text);
+  for (let max = 500; max <= text.length; max += 7) {
     const left = splitSentences(cutPage(text, max).text);
     assert.deepEqual(left, all.slice(0, left.length));
   }
