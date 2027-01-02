@@ -1,6 +1,7 @@
 // The only file that talks to the model. Everything else in the harness calls chat().
 import { config } from "./config.ts";
 import { createLogger } from "./logger.ts";
+import { recordModelCall } from "./record.ts";
 import type { Tool } from "./tools.ts";
 
 const log = createLogger("llm");
@@ -57,7 +58,7 @@ type ApiResponse = {
 export async function chat(messages: Message[], options: ChatOptions = {}): Promise<AssistantMessage> {
   const { replySchema, tools, mustAnswer } = options;
 
-  const data = await post({
+  const body = {
     model: config.MODEL,
     messages,
     max_tokens: config.MAX_REPLY_TOKENS, // caps the length of the reply, and so its cost
@@ -77,7 +78,8 @@ export async function chat(messages: Message[], options: ChatOptions = {}): Prom
       // Claude needs this line to turn it on. DeepSeek and most others do it by themselves.
       cache_control: { type: "ephemeral" },
     }),
-  });
+  };
+  const data = await recordModelCall(body, () => post(body));
 
   const choice = data.choices?.[0];
   const { content, tool_calls, reasoning_details } = choice?.message ?? {};

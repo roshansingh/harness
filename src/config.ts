@@ -44,6 +44,15 @@ const ConfigSchema = z
     TOOL_MAX_ATTEMPTS: wholeNumber(1),
     TOOL_MAX_WAIT_SECONDS: wholeNumber(0),
 
+    // Database and run viewer
+    DATABASE_URL: z.url(),
+    UI_PORT: wholeNumber(1, 65_535),
+
+    // Tracing. Without the keys, it's off.
+    LANGFUSE_PUBLIC_KEY: z.string().optional(),
+    LANGFUSE_SECRET_KEY: z.string().optional(),
+    LANGFUSE_BASE_URL: z.url(),
+
     // Logging
     LOG_LEVEL: z.enum(["debug", "info", "warn", "error", "silent"]),
   })
@@ -54,6 +63,10 @@ const ConfigSchema = z
   .refine((c) => c.PLAN_MIN_QUESTIONS <= c.PLAN_MAX_QUESTIONS, {
     path: ["PLAN_MIN_QUESTIONS"],
     error: "must not be more than PLAN_MAX_QUESTIONS",
+  })
+  .refine((c) => !c.LANGFUSE_PUBLIC_KEY === !c.LANGFUSE_SECRET_KEY, {
+    path: ["LANGFUSE_PUBLIC_KEY"],
+    error: "must be set together with LANGFUSE_SECRET_KEY, or leave both empty",
   });
 
 export type Config = Readonly<z.infer<typeof ConfigSchema>>;

@@ -4,3 +4,5 @@
 *.swp
 node_modules/
 /reports/
+# Left over from the experiment on the first-test branch
+/deep/data/

@@ -4,23 +4,45 @@ A small LLM harness built from scratch in TypeScript, to learn how agents work. 
 question. It asks a few clarifying questions, agrees a plan with you, researches the web, and
 writes a report with sources.
 
-It uses no agent framework and no SDK. Its only runtime dependency is Zod, which checks the settings. Every message sent to the
+It uses no agent framework and no model SDK. The few packages it needs check the settings (Zod), talk to Postgres, and send traces to Langfuse. Every message sent to the
 model is visible in the code.
 
 ## Quick start
 
-You need Node 24 or later (built and tested on Node 26) and an [OpenRouter](https://openrouter.ai)
+You need Node 24 or later (built and tested on Node 26), Docker for the database, and an [OpenRouter](https://openrouter.ai)
 key for the model. Searching and reading pages uses [Keenable](https://docs.keenable.ai), which works
 without a key up to an hourly limit. A free key removes that limit.
 
 ```
 npm install
 cp .env.sample .env     # then add your OPENROUTER_API_KEY
+npm run db              # starts Postgres in Docker
 npm start
 ```
 
 Reports are saved in `reports/`. In three test runs with the default model, the research and report
 took one to one and a half minutes and cost 1 to 3 cents. Bigger plans can cost more.
+
+## See what happened
+
+Every run is saved in Postgres as it happens: each message to and from the model, each tool call, and what it cost.
+
+- **Viewer:** `npm run ui`, then open <http://localhost:4321>. Select any step to see exactly what was sent and
+  what came back.
+- **Langfuse** (optional): add your keys to `.env`, and each run also appears there. Its page in the viewer links to
+  it. This sends everything in the run to Langfuse.
+- **SQL:** `docker compose exec postgres psql -U harness`. The tables are in [db/](db/).
+
+`docker compose down` stops the database and keeps your runs. Adding `-v` deletes them.
+
+```
+chat() and runTool()
+     |
+  record.ts   wraps each call, and notes what went in, what came out, and when
+     |
+     +--> store.ts --> Postgres --> ui.ts, views.ts   the viewer
+     +--> Langfuse                                    set up in tracing.ts
+```
 
 ## How it works
 
@@ -56,6 +78,11 @@ decides what to do next.
 | `src/terminal.ts` | Shows you things, and reads what you type |
 | `src/config.ts` | Loads the settings from `.env` and checks them |
 | `src/logger.ts` | Logs what the program is doing |
+| `src/record.ts` | Records every model call and tool call |
+| `src/db.ts` | Connects to Postgres, and runs new files in `db/` |
+| `src/store.ts` | Every database query |
+| `src/tracing.ts` | Sets up Langfuse |
+| `src/ui.ts`, `src/views.ts` | The viewer: its server, and its pages |
 
 ## Learn it step by step
 
@@ -149,13 +176,15 @@ These matter most:
 Lower `MAX_TURNS` or `PAGE_MAX_CHARS` for cheaper but shallower research. To change a setting for one
 run, put it in front of the command: `MAX_TURNS=5 npm start`.
 
-Run `npm run check` to check the types after a change.
+After a change, run `npm run check` for the types, `npm test` for the tests, and `npm run test:db` for the tests that
+need the database. They make no paid calls and don't touch your saved runs.
 
 ## Limits
 
 - **Claims aren't checked.** A link proves the agent opened the page, not that the page supports the
   claim. The writer can also add its own reasoning. Check anything important yourself.
 - **Some pages can't be read,** such as ones that need a login or payment. Long pages are cut off.
+- **A stopped run can't carry on yet.** What it did is saved, but a new run starts from the beginning.
 - **Searches aren't private.** Keenable logs searches, page addresses, and results, with no fixed
   deletion date. Don't research anything confidential.
 - **It's a learning project, not a product.** Keenable's terms are also unclear about commercial use,
@@ -163,7 +192,9 @@ Run `npm run check` to check the types after a change.
 - **Web pages can try to mislead the model.** The prompt tells it to ignore instructions in pages,
   but that's a request, not a guarantee.
 
-## Ideas for later
+## What comes next
+
+[docs/plan.md](docs/plan.md) lists the slices we're adding, one at a time.
 
 [docs/research](docs/research/README.md) describes what a production version would look like, where
 the hard parts are, and what to build first.

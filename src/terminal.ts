@@ -9,6 +9,8 @@ export function print(text: string): void {
 // Ask a question and wait for the answer.
 export async function askUser(question: string): Promise<string> {
   const terminal = createInterface({ input: process.stdin, output: process.stdout });
+  // While a question is open, the terminal keeps Ctrl-C to itself. Pass it on, so the program can stop.
+  terminal.on("SIGINT", () => process.kill(process.pid, "SIGINT"));
   const answer = await terminal.question(question);
   terminal.close();
   return answer.trim();
