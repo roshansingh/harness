@@ -55,7 +55,7 @@ export function runPage(run: Run): string {
       <span>${dollars(sum((m) => m.cost))}</span>
       <span>${count(sum((m) => m.tokensIn))} tokens in, ${count(sum((m) => m.tokensCached))} of them cached</span>
       <span>${count(sum((m) => m.tokensOut))} tokens out</span>
-      ${run.traceUrl?.startsWith("https://") && html`<a href="${run.traceUrl}" rel="noreferrer">Open in Langfuse</a>`}
+      ${/^https?:\/\//.test(run.traceUrl ?? "") && html`<a href="${run.traceUrl}" rel="noreferrer">Open in Langfuse</a>`}
     </p>
     ${run.status === "running" && html`<p class="note">Still running, or closed before it could finish. Reload to see new steps.</p>`}
     ${run.error && html`<p class="note bad">${run.error}</p>`}
@@ -107,7 +107,7 @@ function stepRow(step: Step, previous: ModelStep | undefined, start: Date, end: 
       <span class="name">${step.type === "tool" ? html`${step.name} <span class="arg">${mainArgument(step.args)}</span>` : describeReply(step)}</span>
       <span class="track"><span class="bar ${step.type} ${failed && "failed"}" style="${bar}"></span></span>
       <span class="n">${duration(step.startedAt, step.finishedAt)}</span>
-      <span class="n">${step.type === "model" && dollars(step.cost ?? 0)}</span>
+      <span class="n">${step.type === "model" && (step.cost === null ? "unknown" : dollars(step.cost))}</span>
     </summary>
     <div class="inside">${step.type === "tool" ? html`${titled("Asked for", step.args)}${titled("Got back", step.result)}` : modelDetails(step, previous)}</div>
   </details>`;

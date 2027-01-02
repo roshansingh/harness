@@ -4,6 +4,7 @@ import { research } from "./agent.ts";
 import { clarify } from "./clarify.ts";
 import { config } from "./config.ts";
 import { openDb } from "./db.ts";
+import { describeError } from "./errors.ts";
 import { createLogger } from "./logger.ts";
 import { makePlan } from "./plan.ts";
 import { type Recorder, recordResults, recordRun, stage } from "./record.ts";
@@ -35,12 +36,14 @@ try {
   if (!request) throw new Error("Please type something to research");
   await recordRun(request, recorder, () => run(request));
 } catch (error) {
-  log.error(error instanceof Error ? error.message : String(error));
+  // Not a log line: you should see why it stopped whatever LOG_LEVEL is.
+  process.stderr.write(`\n${describeError(error)}\n`);
+  if (error instanceof Error) log.debug("where it happened", { stack: error.stack });
   process.exitCode = 1;
 }
 await tracing.stop();
 await sql.end({ timeout: 5 });
-process.exit(); // after Ctrl-C, a model call may still be waiting for its answer
+process.exit(); // after Ctrl-C, a question or a tool may still be waiting
 
 async function run(request: string): Promise<string> {
   const clarifications = await stage("clarify", () => clarify(request));

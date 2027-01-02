@@ -33,6 +33,9 @@ Every run is saved in Postgres as it happens: each message to and from the model
   it. This sends everything in the run to Langfuse.
 - **SQL:** `docker compose exec postgres psql -U harness`. The tables are in [db/](db/).
 
+Ctrl-C stops a run. Its steps are kept, including the one it cut short, whose cost shows as "unknown" because we
+never got the bill.
+
 `docker compose down` stops the database and keeps your runs. Adding `-v` deletes them.
 
 ```
@@ -82,7 +85,8 @@ decides what to do next.
 | `src/db.ts` | Connects to Postgres, and runs new files in `db/` |
 | `src/store.ts` | Every database query |
 | `src/tracing.ts` | Sets up Langfuse |
-| `src/ui.ts`, `src/views.ts` | The viewer: its server, and its pages |
+| `src/ui.ts`, `src/server.ts`, `src/views.ts` | The viewer: starting it, its web server, and its pages |
+| `src/errors.ts` | Says what went wrong, in one line |
 
 ## Learn it step by step
 

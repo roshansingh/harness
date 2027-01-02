@@ -79,7 +79,7 @@ export async function chat(messages: Message[], options: ChatOptions = {}): Prom
       cache_control: { type: "ephemeral" },
     }),
   };
-  const data = await recordModelCall(body, () => post(body));
+  const data = await recordModelCall(body, (signal) => post(body, signal));
 
   const choice = data.choices?.[0];
   const { content, tool_calls, reasoning_details } = choice?.message ?? {};
@@ -107,7 +107,7 @@ export async function chat(messages: Message[], options: ChatOptions = {}): Prom
 }
 
 // One HTTP request. Tries again if the server is busy, so a blip doesn't end a long run.
-async function post(body: object): Promise<ApiResponse> {
+async function post(body: object, signal?: AbortSignal): Promise<ApiResponse> {
   for (let attempt = 1; ; attempt++) {
     const response = await fetch(config.OPENROUTER_URL, {
       method: "POST",
@@ -116,6 +116,7 @@ async function post(body: object): Promise<ApiResponse> {
         "Content-Type": "application/json",
       },
       body: JSON.stringify(body),
+      signal, // cancels the call when you press Ctrl-C
     });
 
     if (response.ok) {
@@ -133,5 +134,6 @@ async function post(body: object): Promise<ApiResponse> {
     const wait = attempt * config.LLM_RETRY_SECONDS;
     log.warn("OpenRouter is busy, trying again", { status: response.status, wait_seconds: wait });
     await new Promise((resolve) => setTimeout(resolve, wait * 1000));
+    signal?.throwIfAborted();
   }
 }

@@ -2,6 +2,7 @@
 import { LangfuseSpanProcessor } from "@langfuse/otel";
 import { NodeTracerProvider } from "@opentelemetry/sdk-trace-node";
 import { config } from "./config.ts";
+import { describeError } from "./errors.ts";
 import { createLogger } from "./logger.ts";
 
 const log = createLogger("tracing");
@@ -25,7 +26,7 @@ export async function startTracing(): Promise<Tracing> {
     urlOf: (traceId) => (traceId && projectId ? `${baseUrl}/project/${projectId}/traces/${traceId}` : undefined),
     async stop() {
       // A problem at Langfuse mustn't spoil a finished report.
-      await provider.shutdown().catch((error) => log.warn("couldn't send everything to Langfuse", { error }));
+      await provider.shutdown().catch((error) => log.warn("couldn't send everything to Langfuse", { error: describeError(error) }));
     },
   };
 }
@@ -41,7 +42,7 @@ async function findProject(baseUrl: string, publicKey: string, secretKey: string
     const { data } = (await response.json()) as { data: { id: string }[] };
     return data[0]?.id;
   } catch (error) {
-    log.warn("can't reach Langfuse, so this run may not appear there. Check the LANGFUSE settings in .env", { error });
+    log.warn("can't reach Langfuse, so this run may not appear there. Check the LANGFUSE settings in .env", { error: describeError(error) });
     return undefined;
   }
 }

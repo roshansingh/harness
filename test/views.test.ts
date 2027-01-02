@@ -51,3 +51,12 @@ test("the list links to each run, and says what to do when empty", () => {
   assert.match(html, /1m 5s/);
   assert.match(runsPage([]), /npm start/);
 });
+
+test("the Langfuse link works for a server of your own, without https", () => {
+  assert.match(runPage(run({ traceUrl: "http://localhost:3000/project/p/traces/t" })), /href="http:\/\/localhost:3000/);
+});
+
+test("a call that was stopped has an unknown cost, not a free one", () => {
+  const html = runPage(run({ steps: [model([], { cost: null, output: null, error: "Stopped with Ctrl-C" })] }));
+  assert.match(html, /unknown/);
+});
