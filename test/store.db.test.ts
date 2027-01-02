@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import postgres from "postgres";
 import { migrate } from "../src/db.ts";
-import { finishRun, listRuns, loadRun, saveModelCall, saveToolCall, startRun, updateRun } from "../src/store.ts";
+import { finishRun, listRuns, loadRun, saveModelCall, savePage, saveQuote, saveToolCall, startRun, updateRun } from "../src/store.ts";
 
 const url = process.env.DATABASE_URL!;
 const schema = `test_${process.pid}`;
@@ -29,7 +29,7 @@ const toolCall = { stage: "research", name: "search", args: '{"query":"x"}', res
 
 test("migrating twice changes nothing", async () => {
   await migrate(sql);
-  assert.equal((await sql`select * from migrations`).length, 1);
+  assert.deepEqual((await sql`select name from migrations order by name`).map((m) => m.name), ["001-runs.sql", "002-quotes.sql"]);
 });
 
 test("a run is saved with its steps, and comes back in order", async () => {
@@ -86,4 +86,23 @@ test("text that Postgres can't store is cleaned, not lost", async () => {
 
 test("a missing run is undefined", async () => {
   assert.equal(await loadRun(sql, 999_999), undefined);
+});
+
+test("quotes come back in order, with the page they're from", async () => {
+  const id = await startRun(sql, "quotes");
+  await savePage(sql, id, { number: 1, url: "https://a.test", title: "A", text: "One. Two." });
+  await savePage(sql, id, { number: 2, url: "https://b.test", text: "Three." });
+  await saveQuote(sql, id, { number: 2, page: 2, from: 1, to: 1, text: "Three.", claim: "c2" });
+  await saveQuote(sql, id, { number: 1, page: 1, from: 1, to: 2, text: "One. Two.", claim: "c1" });
+  assert.deepEqual((await loadRun(sql, id))!.quotes, [
+    { number: 1, page: 1, from: 1, to: 2, text: "One. Two.", claim: "c1", url: "https://a.test", title: "A" },
+    { number: 2, page: 2, from: 1, to: 1, text: "Three.", claim: "c2", url: "https://b.test", title: null },
+  ]);
+});
+
+test("a quote can't be saved without its page, or borrow another run's", async () => {
+  const other = await startRun(sql, "other");
+  await savePage(sql, other, { number: 1, url: "https://a.test", text: "One." });
+  const id = await startRun(sql, "no page");
+  await assert.rejects(saveQuote(sql, id, { number: 1, page: 1, from: 1, to: 1, text: "One.", claim: "c" }), /page_id/);
 });

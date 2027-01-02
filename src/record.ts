@@ -4,6 +4,7 @@
 import { getActiveTraceId, startActiveObservation } from "@langfuse/tracing";
 import { describeError } from "./errors.ts";
 import { createLogger } from "./logger.ts";
+import type { Page, Quote } from "./notes.ts";
 import type { ModelCall, RunResults, ToolCallRecord } from "./store.ts";
 
 const log = createLogger("record");
@@ -16,6 +17,8 @@ export type Recorder = {
   update: (runId: number, results: RunResults) => Promise<void>;
   modelCall: (runId: number, call: ModelCall) => Promise<void>;
   toolCall: (runId: number, call: ToolCallRecord) => Promise<void>;
+  page: (runId: number, page: Page) => Promise<void>;
+  quote: (runId: number, quote: Quote) => Promise<void>;
   finish: (runId: number, error?: string) => Promise<void>;
 };
 
@@ -97,6 +100,14 @@ function track<T>(run: CurrentRun, step: Promise<T>): Promise<T> {
 
 export async function recordResults(results: RunResults): Promise<void> {
   if (current) await save(current.recorder.update(current.runId, results));
+}
+
+export async function recordPage(page: Page): Promise<void> {
+  if (current) await save(current.recorder.page(current.runId, page));
+}
+
+export async function recordQuote(quote: Quote): Promise<void> {
+  if (current) await save(current.recorder.quote(current.runId, quote));
 }
 
 type ModelRequest = { model: string; messages: { role: string; content: string }[] };

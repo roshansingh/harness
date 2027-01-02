@@ -76,7 +76,8 @@ decides what to do next.
 | `src/agent.ts` | Stage 3: the agent loop |
 | `src/report.ts` | Stage 4: the report and its citations |
 | `src/llm.ts` | The only file that talks to the model |
-| `src/tools.ts` | The `search` and `read_page` tools |
+| `src/tools.ts` | The `search`, `read_page` and `save_quote` tools |
+| `src/notes.ts` | The pages and quotes collected in a run |
 | `src/sentences.ts` | Numbers the sentences on a page |
 | `src/checked.ts` | Checks a reply, and lets the model fix it once |
 | `src/terminal.ts` | Shows you things, and reads what you type |
@@ -186,8 +187,8 @@ need the database. They make no paid calls and don't touch your saved runs.
 
 ## Limits
 
-- **Claims aren't checked.** A link proves the agent opened the page, not that the page supports the
-  claim. The writer can also add its own reasoning. Check anything important yourself.
+- **Claims aren't checked.** A quote is always the page's exact words, but nothing checks that it supports the
+  claim, and the report doesn't cite quotes yet. The writer can also add its own reasoning. Check anything important yourself.
 - **Some pages can't be read,** such as ones that need a login or payment. Long pages are cut off.
 - **A stopped run can't carry on yet.** What it did is saved, but a new run starts from the beginning.
 - **Searches aren't private.** Keenable logs searches, page addresses, and results, with no fixed

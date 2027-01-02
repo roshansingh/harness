@@ -9,7 +9,7 @@ import { createLogger } from "./logger.ts";
 import { makePlan } from "./plan.ts";
 import { type Recorder, recordResults, recordRun, stage } from "./record.ts";
 import { writeReport } from "./report.ts";
-import { finishRun, saveModelCall, saveToolCall, startRun, updateRun } from "./store.ts";
+import { finishRun, saveModelCall, savePage, saveQuote, saveToolCall, startRun, updateRun } from "./store.ts";
 import { askUser, print } from "./terminal.ts";
 import { startTracing } from "./tracing.ts";
 
@@ -28,6 +28,8 @@ const recorder: Recorder = {
   update: (id, results) => updateRun(sql, id, results),
   modelCall: (id, call) => saveModelCall(sql, id, call),
   toolCall: (id, call) => saveToolCall(sql, id, call),
+  page: (id, page) => savePage(sql, id, page),
+  quote: (id, quote) => saveQuote(sql, id, quote),
   finish: (id, error) => finishRun(sql, id, error),
 };
 

@@ -36,18 +36,21 @@ export function splitSentences(text: string): Sentence[] {
 
 // Puts [s1], [s2]... in front of the sentences, and leaves the rest as it was.
 // The "s" keeps our numbers apart from a page's own footnotes, like [1].
-export function numberSentences(text: string, maxChars: number): { text: string; shown: number; total: number } {
-  const sentences = splitSentences(text);
-  const fits = sentences.filter((s) => s.end <= maxChars).length;
-  const shown = Math.min(Math.max(fits, 1), sentences.length); // always show something
-  // When everything fits, keep what comes after the last sentence too.
-  const end = Math.min(shown === sentences.length ? text.length : sentences[shown - 1].end, maxChars);
-
+export function numberSentences(text: string): string {
   let numbered = "";
   let from = 0;
-  for (const [i, { start }] of sentences.slice(0, shown).entries()) {
+  for (const [i, { start }] of splitSentences(text).entries()) {
     numbered += `${text.slice(from, start)}[s${i + 1}] `;
     from = start;
   }
-  return { text: numbered + text.slice(from, end), shown, total: sentences.length };
+  return numbered + text.slice(from);
+}
+
+// Shortens a long page, at the end of a sentence. `total` is how many sentences the whole page has.
+export function cutPage(text: string, maxChars: number): { text: string; total: number } {
+  const sentences = splitSentences(text);
+  const total = sentences.length;
+  if (text.length <= maxChars) return { text, total };
+  const last = sentences.findLast((s) => s.end <= maxChars);
+  return { text: text.slice(0, last?.end ?? maxChars), total };
 }

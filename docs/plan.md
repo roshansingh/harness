@@ -26,9 +26,9 @@ leaves you with a working agent, so you can stop after any of them. The ideas co
 
 **Slice 1: Real quotes**
 - ✅ Number the sentences in `read_page`, so the model can point to exact text
-- Add a `save_quote` tool: the model picks sentence numbers, and code copies the words
+- ✅ Add a `save_quote` tool: the model picks sentence numbers, and code copies the words
+- ✅ Save pages and quotes in the database, and show them in the viewer
 - Cite quotes in the report
-- Save pages and quotes in the database, and show them in the viewer
 
 **Slice 2: Check the report**
 - Check in code that every number in a sentence is in its quotes

@@ -1,6 +1,7 @@
 // Every question we ask the database, in one place.
 import type { Clarification } from "./clarify.ts";
 import type { Db } from "./db.ts";
+import type { Page, Quote } from "./notes.ts";
 import type { Plan } from "./plan.ts";
 
 type Timing = { startedAt: Date; finishedAt: Date };
@@ -71,6 +72,19 @@ export async function saveToolCall(sql: Db, runId: number, call: ToolCallRecord)
             ${call.startedAt}, ${call.finishedAt})`;
 }
 
+export async function savePage(sql: Db, runId: number, page: Page): Promise<void> {
+  await sql`
+    insert into pages (run_id, number, url, title, published_at, text)
+    values (${runId}, ${page.number}, ${clean(page.url)}, ${text(page.title)}, ${text(page.publishedAt)}, ${clean(page.text)})`;
+}
+
+export async function saveQuote(sql: Db, runId: number, quote: Quote): Promise<void> {
+  await sql`
+    insert into quotes (run_id, number, page_id, first_sentence, last_sentence, text, claim)
+    values (${runId}, ${quote.number}, (select id from pages where run_id = ${runId} and number = ${quote.page}),
+            ${quote.from}, ${quote.to}, ${clean(quote.text)}, ${clean(quote.claim)})`;
+}
+
 // Postgres refuses null characters and broken emoji, and web pages contain both.
 const clean = (value: string) => value.replaceAll("\0", "").toWellFormed();
 const text = (value: string | undefined) => (value === undefined ? null : clean(value));
@@ -100,19 +114,20 @@ type Nullable<T> = { [K in keyof T]-?: undefined extends T[K] ? Exclude<T[K], un
 export type ModelStep = { type: "model" } & Nullable<ModelCall>;
 export type ToolStep = { type: "tool" } & ToolCallRecord;
 export type Step = ModelStep | ToolStep;
+export type QuoteWithPage = Quote & { url: string; title: string | null };
 export type Run = Nullable<RunResults> & {
   id: number; request: string; status: RunSummary["status"]; error: string | null; traceUrl: string | null;
-  startedAt: Date; finishedAt: Date | null; steps: Step[];
+  startedAt: Date; finishedAt: Date | null; steps: Step[]; quotes: QuoteWithPage[];
 };
 
 export async function loadRun(sql: Db, id: number): Promise<Run | undefined> {
-  const [run] = await sql<Omit<Run, "steps">[]>`
+  const [run] = await sql<Omit<Run, "steps" | "quotes">[]>`
     select id::int, request, status, error, clarifications, plan, findings, sources, report, trace_url as "traceUrl",
       started_at as "startedAt", finished_at as "finishedAt"
     from runs where id = ${id}`;
   if (!run) return undefined;
 
-  const [models, tools] = await Promise.all([
+  const [models, tools, quotes] = await Promise.all([
     sql<Omit<ModelStep, "type">[]>`
       select stage, model, input, output, error, tokens_in as "tokensIn", tokens_cached as "tokensCached",
         tokens_out as "tokensOut", cost::float8, started_at as "startedAt", finished_at as "finishedAt"
@@ -120,10 +135,13 @@ export async function loadRun(sql: Db, id: number): Promise<Run | undefined> {
     sql<Omit<ToolStep, "type">[]>`
       select stage, name, args, result, failed, started_at as "startedAt", finished_at as "finishedAt"
       from tool_calls where run_id = ${id} order by id`,
+    sql<QuoteWithPage[]>`
+      select quotes.number, pages.number as page, first_sentence as "from", last_sentence as "to", quotes.text, claim, url, title
+      from quotes join pages on pages.id = page_id where quotes.run_id = ${id} order by quotes.number`,
   ]);
   const steps: Step[] = [
     ...models.map((m) => ({ type: "model" as const, ...m })),
     ...tools.map((t) => ({ type: "tool" as const, ...t })),
   ];
-  return { ...run, steps: steps.sort((a, b) => a.startedAt.getTime() - b.startedAt.getTime()) };
+  return { ...run, quotes: [...quotes], steps: steps.sort((a, b) => a.startedAt.getTime() - b.startedAt.getTime()) };
 }
