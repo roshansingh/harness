@@ -7,7 +7,7 @@ leaves you with a working agent, so you can stop after any of them. The ideas co
 | Slice | What you gain | Status |
 |---|---|---|
 | **0. See everything** | Every run is saved in Postgres, shown in a viewer, and traced in Langfuse | Done |
-| **1. Real quotes** (part 4) | Each citation shows the exact words behind it | Next |
+| **1. Real quotes** (part 4) | Each citation shows the exact words behind it | In progress |
 | **2. Check the report** (part 6) | Claims their quotes don't support are fixed or removed | |
 | **3. Know when to stop** (parts 1, 2) | Code decides when the research is done, and lists any gaps | |
 | **4. Pick up where it stopped** (part 7) | A stopped run can carry on without paying twice | |
@@ -25,7 +25,7 @@ leaves you with a working agent, so you can stop after any of them. The ideas co
 - Langfuse tracing, which is optional
 
 **Slice 1: Real quotes**
-- Number the sentences in `read_page`, so the model can point to exact text
+- ✅ Number the sentences in `read_page`, so the model can point to exact text
 - Add a `save_quote` tool: the model picks sentence numbers, and code copies the words
 - Cite quotes in the report
 - Save pages and quotes in the database, and show them in the viewer

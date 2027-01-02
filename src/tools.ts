@@ -4,6 +4,7 @@
 // Both tools use Keenable (https://docs.keenable.ai), which has its own index of the web.
 import { config } from "./config.ts";
 import { createLogger } from "./logger.ts";
+import { numberSentences } from "./sentences.ts";
 
 const log = createLogger("tools");
 
@@ -55,19 +56,14 @@ const search: Tool = {
 
 // --- read_page ---
 
-type FetchResponse = {
-  results: {
-    title?: string;
-    content?: string;
-    published_at?: string;
-    error?: { message: string };
-  }[];
-};
+type Page = { title?: string; content?: string; published_at?: string };
+type FetchResponse = { results: (Page & { error?: { message: string } })[] };
 
 const readPage: Tool = {
   name: "read_page",
   description:
-    "Read the text of one web page or PDF. Long pages are cut off. " +
+    "Read the text of one web page or PDF. Long pages are cut off. Each sentence has a number in front, " +
+    "like [s12]. We add those numbers; they aren't part of the page. " +
     "Can't read pages that need a login or payment.",
   parameters: {
     type: "object",
@@ -88,19 +84,30 @@ const readPage: Tool = {
     const page = results[0];
     if (page?.error) throw new Error(page.error.message);
 
-    // Pages come back as markdown. Image links use up space and tell the model nothing.
-    const text = (page?.content ?? "").replace(/!\[[^\]]*\]\([^)]*\)/g, "").replace(/\[\s*\]\([^)]*\)/g, "").trim();
-    if (!text) throw new Error("The page has no readable text");
-
-    const header = [
-      page?.title && `Title: ${page.title}`,
-      page?.published_at && `Published: ${page.published_at.slice(0, 10)}`,
-    ].filter(Boolean);
-    // Say when a page was cut, so the model doesn't think it has read everything.
-    const footer = text.length > config.PAGE_MAX_CHARS ? [`[Cut off after ${config.PAGE_MAX_CHARS} characters]`] : [];
-    return [...header, text.slice(0, config.PAGE_MAX_CHARS), ...footer].join("\n\n");
+    return formatPage(page ?? {}, config.PAGE_MAX_CHARS);
   },
 };
+
+// What the model sees of a page: title, date, and the text with its sentences numbered.
+export function formatPage(page: Page, maxChars: number): string {
+  // Pages come back as markdown. Image links use up space and tell the model nothing.
+  const content = (page.content ?? "")
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
+    .replace(/\[\s*\]\([^)]*\)/g, "")
+    .replace(/\n\s*\n\s*\n/g, "\n\n")
+    .trim();
+
+  const { text, shown, total } = numberSentences(content, maxChars);
+  if (total === 0) throw new Error("The page has no readable text");
+
+  return [
+    page.title?.trim() && `Title: ${page.title.trim().replace(/\s+/g, " ")}`,
+    page.published_at && `Published: ${page.published_at.slice(0, 10)}`,
+    text,
+    // Say when a page was cut, so the model doesn't think it has read everything.
+    shown < total && `[Cut off: this is the first ${shown} of ${total} sentences]`,
+  ].filter(Boolean).join("\n\n");
+}
 
 // --- Keenable ---
 

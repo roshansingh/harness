@@ -77,6 +77,7 @@ decides what to do next.
 | `src/report.ts` | Stage 4: the report and its citations |
 | `src/llm.ts` | The only file that talks to the model |
 | `src/tools.ts` | The `search` and `read_page` tools |
+| `src/sentences.ts` | Numbers the sentences on a page |
 | `src/checked.ts` | Checks a reply, and lets the model fix it once |
 | `src/terminal.ts` | Shows you things, and reads what you type |
 | `src/config.ts` | Loads the settings from `.env` and checks them |
