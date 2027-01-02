@@ -16,3 +16,11 @@ test("one Langfuse key without the other is a mistake, and isn't printed", () =>
 test("the database address is required", () => {
   assert.throws(() => parseConfig({ ...env, DATABASE_URL: "" }), /DATABASE_URL: is missing/);
 });
+
+test("limits that could never give a report are refused", () => {
+  // Searching, reading, saving quotes and writing up take a turn each.
+  assert.equal(parseConfig({ ...env, MAX_TURNS: "4" }).MAX_TURNS, 4);
+  for (const [name, value] of Object.entries({ MAX_TURNS: "3", QUOTE_MAX_CHARS: "499", PAGE_MAX_CHARS: "999" })) {
+    assert.throws(() => parseConfig({ ...env, [name]: value }), new RegExp(name));
+  }
+});

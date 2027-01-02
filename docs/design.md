@@ -58,7 +58,7 @@ remember. The loop gives it those abilities. The model **asks**, and our code **
   |        Each one gives back text, even when it fails:
   |          worked:  the search results or page text
   |          failed:  "Error: The page does not exist"
-  |        Pages that opened are added to the list of sources.
+  |        Pages that opened and quotes that were saved are kept in notes.ts.
   |                   |
   |                   v
   |     4. ADD THE RESULTS TO THE MESSAGES
@@ -93,7 +93,8 @@ Each tool result carries the id of the call it answers (A, B, C), so the model c
 | What to search for, and which pages to open | Which tools exist, and what they can do |
 | Whether a source is good enough | How much of each page it sees |
 | What to do after an error | How many turns it gets |
-| When it has enough to answer | Which pages count as sources in the report |
+| Which sentences to quote | The words of each quote, copied from the page |
+| When it has enough to answer | That there's a turn for saving quotes before it writes up |
 
 ### Why it works this way
 
@@ -101,8 +102,8 @@ Each tool result carries the id of the call it answers (A, B, C), so the model c
 - **The turn limit is in code.** The instructions mention it too, but a prompt is only a request.
 - **Messages are only added, never changed.** The provider can then reuse the part it has already
   processed (caching), which makes resending the history much cheaper.
-- **Our code keeps the list of sources.** The report can only link to pages that were really opened,
-  so the model can't make up a source. It can still misread one: claims aren't checked.
+- **Our code keeps the pages and quotes.** The report can only cite quotes our code copied from pages
+  that were really opened, so the model can't make one up. It can still misread one: claims aren't checked.
 
 ## Steps
 

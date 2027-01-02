@@ -70,8 +70,9 @@ export function runPage(run: Run): string {
     ${run.clarifications && block("Your answers", html`<dl>${run.clarifications.map((c) => html`<dt>${c.question}</dt><dd>${c.answer}</dd>`)}</dl>`)}
     ${run.plan && block("Plan", html`<p>${run.plan.goal}</p><ol>${run.plan.questions.map((q) => html`<li>${q}</li>`)}</ol>`)}
     ${run.sources && block(`Pages read (${run.sources.length})`, html`<ol>${run.sources.map((s) => html`<li>${s}</li>`)}</ol>`)}
+    ${run.quotes.length > 0 && block(`Quotes (${run.quotes.length})`, html`<ol>${run.quotes.map(quoteItem)}</ol>`)}
     ${run.findings && block("Findings", pre(run.findings))}
-    ${run.report && block("Report", pre(run.report), true)}
+    ${run.report && block("Report", html`<pre>${withCitations(run.report, run.quotes)}</pre>`, true)}
     ${!run.clarifications && !run.plan && html`<p>Nothing yet.</p>`}`);
 }
 
@@ -143,6 +144,22 @@ function mainArgument(args: string): string {
   }
 }
 
+// The claim is the model's. The words are the page's.
+const quoteItem = ({ number, claim, text, url, title }: Run["quotes"][number]) => html`<li value="${number}" class="quote">
+  ${claim}<blockquote>${text}</blockquote>
+  ${/^https?:\/\//.test(url) ? html`<a href="${url}" rel="noreferrer">${title || url}</a>` : title || url}</li>`;
+
+// Turns the report's citations into links that show the quote when you point at them.
+function withCitations(report: string, quotes: Run["quotes"]): unknown[] {
+  return report.split(/(\[\[\d+\]\]\(<[^>]*>\))/).map((part) => {
+    const n = part.match(/^\[\[(\d+)\]\]\(</)?.[1];
+    if (!n) return part;
+    const quote = quotes.find((q) => q.number === Number(n));
+    if (!quote || !/^https?:\/\//.test(quote.url)) return `[${n}]`;
+    return html`<a href="${quote.url}" title="${quote.text}" rel="noreferrer">[${n}]</a>`;
+  });
+}
+
 const pre = (text: string) => html`<pre>${text}</pre>`;
 const titled = (title: string, text: string) => html`<h4>${title}</h4>${pre(text)}`;
 const block = (title: string, body: Html, open = false) => html`<details class="block" ${open && "open"}><summary>${title}</summary>${body}</details>`;
@@ -192,6 +209,7 @@ th,td { padding:10px 16px 10px 0; border-bottom:1px solid var(--line); vertical-
 .inside { padding:8px 4px 24px 24px } details details summary, .block > summary { cursor:pointer; color:var(--link) }
 .block { padding:8px 0 } .block > summary { font-weight:600 }
 pre { margin:0; padding:12px 14px; background:var(--wash); border-radius:6px; font:13px/1.55 ui-monospace,Menlo,Consolas,monospace; white-space:pre-wrap; overflow-wrap:anywhere; max-height:420px; overflow-y:auto }
-.block pre { max-height:none } li { overflow-wrap:anywhere } dt { font-weight:600; margin-top:8px } dd { margin:0 } dl,.block ol,.block p { max-width:75ch }
+.block pre { max-height:none } li { overflow-wrap:anywhere } .quote { margin-bottom:20px }
+blockquote { margin:4px 0; padding-left:14px; border-left:3px solid var(--tool); white-space:pre-wrap; color:var(--soft) } dt { font-weight:600; margin-top:8px } dd { margin:0 } dl,.block ol,.block p { max-width:75ch }
 @media (max-width:640px) { .step > summary { grid-template-columns:minmax(0,1fr) 60px 56px; gap:4px 8px } .track { grid-column:1/-1; grid-row:2 } .hint { display:block; margin:4px 0 0 } }
 `;

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { mock, test } from "node:test";
 import { InMemorySpanExporter, NodeTracerProvider, SimpleSpanProcessor } from "@opentelemetry/sdk-trace-node";
-import { type Recorder, recordModelCall, recordRun, recordToolCall, stage } from "../src/record.ts";
+import { type Recorder, recordModelCall, recordPage, recordQuote, recordRun, recordToolCall, stage } from "../src/record.ts";
 
 // Catches what would go to Langfuse.
 const exporter = new InMemorySpanExporter();
@@ -19,6 +19,8 @@ function fakeRecorder(broken = false) {
     update: save("update"),
     modelCall: save("model"),
     toolCall: save("tool"),
+    page: save("page"),
+    quote: save("quote"),
     finish: async (id, error) => void saved.push({ kind: "finish", id, error }),
   };
   return { recorder, saved };
@@ -135,4 +137,16 @@ test("a database that never answers doesn't hold up the research", async () => {
   } finally {
     mock.timers.reset();
   }
+});
+
+test("pages and quotes are saved during a run, and ignored outside one", async () => {
+  const page = { number: 1, url: "https://a.test", text: "One." };
+  const quote = { number: 1, page: 1, from: 1, to: 1, text: "One.", claim: "c" };
+  const { recorder, saved } = fakeRecorder();
+  await recordPage(page);
+  await recordRun("r", recorder, async () => {
+    await recordPage(page);
+    await recordQuote(quote);
+  });
+  assert.deepEqual(saved.slice(1, -1), [{ kind: "page", ...page }, { kind: "quote", ...quote }]);
 });

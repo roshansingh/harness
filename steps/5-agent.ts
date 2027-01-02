@@ -17,6 +17,7 @@ const plan: Plan = {
 const result = await research(plan);
 
 print(`\n--- Findings ---\n\n${result.findings}`);
+print(`\n--- Quotes saved ---\n\n${result.quotes.map((q) => `[${q.number}] ${q.text}`).join("\n\n")}`);
 print(`\n--- Pages read ---\n\n${result.sources.join("\n")}`);
 
 // Save everything, so step 6 can write a report without paying for the research again.
