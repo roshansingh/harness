@@ -146,8 +146,11 @@ part much cheaper.
 
 ### 6. Take away the chance to make things up
 
-The report writer never writes a link. It gets a numbered list of pages the agent opened and cites
-them like `[3]`. Our code rejects numbers that don't exist and turns the rest into links.
+The agent never types a quote. It says which sentences it wants, and our code copies them from the page.
+
+The report writer never writes a link. It gets the numbered quotes and cites them like `[3]`. Our code
+rejects numbers that don't exist, turns the rest into links, and lists the exact words at the end. With
+no quotes at all, our code doesn't ask for a report.
 
 ## Reading the log
 
@@ -187,8 +190,8 @@ need the database. They make no paid calls and don't touch your saved runs.
 
 ## Limits
 
-- **Claims aren't checked.** A quote is always the page's exact words, but nothing checks that it supports the
-  claim, and the report doesn't cite quotes yet. The writer can also add its own reasoning. Check anything important yourself.
+- **Claims aren't checked.** A quote is always the page's exact words, but nothing checks that it supports
+  the sentence citing it. The writer can also add its own reasoning. Check anything important yourself.
 - **Some pages can't be read,** such as ones that need a login or payment. Long pages are cut off.
 - **A stopped run can't carry on yet.** What it did is saved, but a new run starts from the beginning.
 - **Searches aren't private.** Keenable logs searches, page addresses, and results, with no fixed

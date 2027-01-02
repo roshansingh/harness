@@ -2,15 +2,15 @@
 import { config } from "./config.ts";
 import { chat, type Message, type ToolCall } from "./llm.ts";
 import { createLogger } from "./logger.ts";
-import { Notes, type Quote } from "./notes.ts";
+import { Notes, type QuoteWithPage } from "./notes.ts";
 import type { Plan } from "./plan.ts";
 import { recordToolCall } from "./record.ts";
 import { runTool, saveQuote, TOOLS } from "./tools.ts";
 
 export type Research = {
-  findings: string; // the model's notes, with a source URL for each fact
+  findings: string; // the model's notes, with a quote number for each fact
   sources: string[]; // pages we know were really read, recorded by our code
-  quotes: Quote[]; // the exact words behind the facts, copied by our code
+  quotes: QuoteWithPage[]; // the exact words behind the facts, copied by our code
 };
 
 const log = createLogger("agent");
@@ -30,8 +30,8 @@ How to work:
 - Stop when you can answer the questions. You don't need to use every turn.
 
 When you're done, reply without calling a tool. Write your findings under each question as short
-bullet points, each followed by the URL of the page it came from. Only cite pages you opened with
-read_page. Say where sources disagree and what you couldn't find out.`;
+bullet points, each followed by the number of the quote that proves it, like [4]. Leave out facts you
+have no quote for. Say where sources disagree and what you couldn't find out.`;
 
 export async function research(plan: Plan): Promise<Research> {
   const notes = new Notes(config.QUOTE_MAX_CHARS);
@@ -70,7 +70,7 @@ export async function research(plan: Plan): Promise<Research> {
         saving = true;
         continue;
       }
-      return { findings: reply.content, sources: notes.sources, quotes: notes.quotes };
+      return { findings: reply.content, sources: notes.sources, quotes: notes.citable };
     }
 
     // 3. Otherwise, run the tools it asked for, all at the same time.
@@ -94,9 +94,10 @@ async function runToolCall(call: ToolCall, notes: Notes): Promise<Message> {
   return { role: "tool", tool_call_id: call.id, content: result };
 }
 
-function askForQuotes({ unquoted }: Notes): string {
-  const missing = unquoted.length > 0 ? ` These pages have no quotes yet: ${unquoted.join(", ")}.` : "";
-  return `Before you write up your findings, use save_quote for every fact you'll include that doesn't have a quote.${missing}
+function askForQuotes({ pages, unquoted }: Notes): string {
+  const missing = unquoted.length > 0 ? ` These have no quotes yet: ${unquoted.join(", ")}.` : "";
+  return `Before you write up your findings, use save_quote for every fact you'll include that doesn't have a quote.
+You opened pages 1 to ${pages.length}. Only those can be quoted, not search results.${missing}
 Ask for all the quotes at once, in this turn. Skip a page only if it has nothing you'll use.`;
 }
 

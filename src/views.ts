@@ -1,6 +1,6 @@
 // Turns runs into web pages. Just text in, text out.
 // Pages and models can contain anything, so `html` escapes every value you put into it.
-import type { ModelStep, QuoteWithPage, Run, RunSummary, Step } from "./store.ts";
+import type { ModelStep, Run, RunSummary, Step } from "./store.ts";
 
 class Html {
   text: string;
@@ -72,7 +72,7 @@ export function runPage(run: Run): string {
     ${run.sources && block(`Pages read (${run.sources.length})`, html`<ol>${run.sources.map((s) => html`<li>${s}</li>`)}</ol>`)}
     ${run.quotes.length > 0 && block(`Quotes (${run.quotes.length})`, html`<ol>${run.quotes.map(quoteItem)}</ol>`)}
     ${run.findings && block("Findings", pre(run.findings))}
-    ${run.report && block("Report", pre(run.report), true)}
+    ${run.report && block("Report", html`<pre>${withCitations(run.report, run.quotes)}</pre>`, true)}
     ${!run.clarifications && !run.plan && html`<p>Nothing yet.</p>`}`);
 }
 
@@ -145,9 +145,20 @@ function mainArgument(args: string): string {
 }
 
 // The claim is the model's. The words are the page's.
-const quoteItem = ({ claim, text, url, title }: QuoteWithPage) => html`<li class="quote">
+const quoteItem = ({ claim, text, url, title }: Run["quotes"][number]) => html`<li class="quote">
   ${claim}<blockquote>${text}</blockquote>
   ${/^https?:\/\//.test(url) ? html`<a href="${url}" rel="noreferrer">${title || url}</a>` : title || url}</li>`;
+
+// Turns the report's citations into links that show the quote when you point at them.
+function withCitations(report: string, quotes: Run["quotes"]): unknown[] {
+  return report.split(/(\[\[\d+\]\]\(<[^>]*>\))/).map((part) => {
+    const n = part.match(/^\[\[(\d+)\]\]\(</)?.[1];
+    if (!n) return part;
+    const quote = quotes.find((q) => q.number === Number(n));
+    if (!quote || !/^https?:\/\//.test(quote.url)) return `[${n}]`;
+    return html`<a href="${quote.url}" title="${quote.text}" rel="noreferrer">[${n}]</a>`;
+  });
+}
 
 const pre = (text: string) => html`<pre>${text}</pre>`;
 const titled = (title: string, text: string) => html`<h4>${title}</h4>${pre(text)}`;

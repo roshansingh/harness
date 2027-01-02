@@ -16,6 +16,8 @@ export type Quote = {
   text: string; // copied from the page by our code
   claim: string; // what the model says it shows. Nobody has checked that yet
 };
+// A quote with enough about its page to cite it.
+export type QuoteWithPage = Quote & Pick<Page, "url" | "title" | "publishedAt">;
 
 export class Notes {
   readonly pages: Page[] = [];
@@ -30,6 +32,13 @@ export class Notes {
   // The addresses of the pages we know were really read.
   get sources(): string[] {
     return [...new Set(this.pages.map((p) => p.url))];
+  }
+
+  get citable(): QuoteWithPage[] {
+    return this.quotes.map((quote) => {
+      const { url, title, publishedAt } = this.pages[quote.page - 1];
+      return { ...quote, url, title, publishedAt };
+    });
   }
 
   // Pages the agent read but hasn't quoted.

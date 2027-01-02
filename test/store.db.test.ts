@@ -95,8 +95,8 @@ test("quotes come back in order, with the page they're from", async () => {
   await saveQuote(sql, id, { number: 2, page: 2, from: 1, to: 1, text: "Three.", claim: "c2" });
   await saveQuote(sql, id, { number: 1, page: 1, from: 1, to: 2, text: "One. Two.", claim: "c1" });
   assert.deepEqual((await loadRun(sql, id))!.quotes, [
-    { number: 1, page: 1, from: 1, to: 2, text: "One. Two.", claim: "c1", url: "https://a.test", title: "A" },
-    { number: 2, page: 2, from: 1, to: 1, text: "Three.", claim: "c2", url: "https://b.test", title: null },
+    { number: 1, page: 1, from: 1, to: 2, text: "One. Two.", claim: "c1", url: "https://a.test", title: "A", publishedAt: null },
+    { number: 2, page: 2, from: 1, to: 1, text: "Three.", claim: "c2", url: "https://b.test", title: null, publishedAt: null },
   ]);
 });
 

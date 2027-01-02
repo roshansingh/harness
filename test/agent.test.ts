@@ -36,7 +36,7 @@ test("returns the findings, the pages read and the quotes saved", async () => {
   const result = await research(plan);
   assert.equal(result.findings, "findings");
   assert.deepEqual(result.sources, ["https://a.test"]);
-  assert.deepEqual(result.quotes.map((q) => q.text), ["It works."]);
+  assert.deepEqual(result.quotes.map((q) => [q.text, q.url, q.title]), [["It works.", "https://a.test", "T"]]);
   assert.equal(sent.length, 3); // every page has a quote, so no reminder was needed
 });
 
@@ -46,6 +46,7 @@ test("finishing with pages that have no quotes gets one reminder, naming them", 
   assert.equal(result.findings, "findings");
   assert.deepEqual(result.quotes.map((q) => q.page), [1, 2]);
   assert.match(last(sent[3]), /no quotes? yet: 2\b/);
+  assert.match(last(sent[3]), /opened pages 1 to 2\b/); // or it tries to quote search results
   assert.deepEqual(toolsIn(sent[3]), ["save_quote"]); // nothing else to get distracted by
 });
 

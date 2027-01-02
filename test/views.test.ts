@@ -19,7 +19,7 @@ test("nothing from a web page or a model can run in the page", () => {
   const evil = '<script>alert(1)</script><img src=x onerror="x">';
   const html = runPage(run({ request: evil, report: evil, error: evil, traceUrl: "javascript:alert(1)",
     plan: { goal: evil, questions: [evil] },
-    quotes: [{ number: 1, page: 1, from: 1, to: 1, text: evil, claim: evil, url: "javascript:alert(1)//" , title: evil }], clarifications: [{ question: evil, answer: evil }],
+    quotes: [{ number: 1, page: 1, from: 1, to: 1, text: evil, claim: evil, url: "javascript:alert(1)//" , title: evil, publishedAt: null }], clarifications: [{ question: evil, answer: evil }],
     steps: [{ ...tool, result: evil, args: evil, name: evil }, model([say("user", evil)], { error: evil })] }));
   assert.doesNotMatch(html, /<script|<img|href="javascript:/);
   assert.match(html, /&lt;script&gt;/);
@@ -63,9 +63,15 @@ test("a call that was stopped has an unknown cost, not a free one", () => {
 });
 
 test("each quote is shown with its claim, its exact words and a link to its page", () => {
-  const html = runPage(run({ quotes: [{ number: 4, page: 2, from: 9, to: 10, text: "3 to 7 years", claim: "They last years.", url: "https://a.test/x", title: "Batteries" }] }));
+  const html = runPage(run({ quotes: [{ number: 4, page: 2, from: 9, to: 10, text: "3 to 7 years", claim: "They last years.", url: "https://a.test/x", title: "Batteries", publishedAt: null }] }));
   assert.match(html, /Quotes \(1\)/);
   assert.match(html, /They last years\./);
   assert.match(html, /<blockquote>3 to 7 years<\/blockquote>/);
   assert.match(html, /<a href="https:\/\/a\.test\/x"[^>]*>Batteries<\/a>/);
+});
+
+test("pointing at a citation in the report shows the words behind it", () => {
+  const quotes = [{ number: 4, page: 1, from: 1, to: 1, text: 'They said "3 years"', claim: "c", url: "https://a.test", title: "A", publishedAt: null }];
+  const html = runPage(run({ quotes, report: "It lasts [[4]](<https://a.test>), not [[9]](<https://b.test>)." }));
+  assert.match(html, /It lasts <a href="https:\/\/a\.test" title="They said &#34;3 years&#34;"[^>]*>\[4\]<\/a>, not \[9\]\./);
 });
