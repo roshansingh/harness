@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { InMemorySpanExporter, NodeTracerProvider, SimpleSpanProcessor } from "@opentelemetry/sdk-trace-node";
 import { type Recorder, recordModelCall, recordRun, recordToolCall, stage } from "../src/record.ts";
 
 // Stands in for the database, and remembers what it was asked to save.
@@ -72,4 +73,14 @@ test("Ctrl-C marks the run as failed", async () => {
   const run = recordRun("r", recorder, () => new Promise(() => void setTimeout(() => process.emit("SIGINT"), 10)));
   await assert.rejects(run, /Stopped/);
   assert.match(saved.at(-1)!.error, /Stopped/);
+});
+
+test("the trace is named after the run's ID, so it's easy to match with the viewer", async () => {
+  const exporter = new InMemorySpanExporter(); // catches what would go to Langfuse
+  const provider = new NodeTracerProvider({ spanProcessors: [new SimpleSpanProcessor(exporter)] });
+  provider.register();
+  const { recorder } = fakeRecorder();
+  await recordRun("r", recorder, () => stage("plan", async () => "ok"));
+  assert.deepEqual(exporter.getFinishedSpans().map((s) => s.name), ["plan", "run 7"]);
+  await provider.shutdown();
 });

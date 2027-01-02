@@ -23,6 +23,7 @@ export async function recordRun<T>(request: string, recorder: Recorder, work: ()
   return startActiveObservation("research run", async (span) => {
     span.update({ input: request });
     const runId = await recorder.start(request, getActiveTraceId());
+    span.otelSpan.updateName(`run ${runId}`); // the same number as in the viewer
     current = { recorder, runId, stage: "start" };
 
     const interrupted = Promise.withResolvers<never>();
